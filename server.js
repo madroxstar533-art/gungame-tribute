@@ -197,6 +197,10 @@ async function loadStore() {
     for (const account of store.accounts) {
       if (!Array.isArray(account.friends)) account.friends = [];
       if (!Array.isArray(account.friendRequests)) account.friendRequests = [];
+      if (!Array.isArray(account.sessions)) account.sessions = [];
+      if (account.sessionHash && account.sessionExpires > Date.now() && !account.sessions.some((session) => session.hash === account.sessionHash)) {
+        account.sessions.push({ hash: account.sessionHash, expires: account.sessionExpires });
+      }
     }
     for (const clan of store.clans) {
       if (typeof clan.inviteOnly !== 'boolean') clan.inviteOnly = false;
@@ -305,20 +309,21 @@ function tokenHash(token) {
 
 function createSession(account) {
   const token = crypto.randomBytes(32).toString('base64url');
-  account.sessionHash = tokenHash(token);
-  account.sessionExpires = Date.now() + 30 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  if (!Array.isArray(account.sessions)) account.sessions = [];
+  account.sessions = account.sessions.filter((session) => session && session.expires > now).slice(-19);
+  account.sessions.push({ hash: tokenHash(token), expires: now + 30 * 24 * 60 * 60 * 1000 });
   return token;
 }
 
 function findAccount(request) {
-  const match = /^Bearer ([\w-]{30,100})$/.exec(request.headers.authorization || '');
+  const match = /^Bearer ([\\w-]{30,100})$/.exec(request.headers.authorization || '');
   if (!match) throw new ApiError(401, 'Sign in to continue.');
   const hash = tokenHash(match[1]);
-  const account = store.accounts.find((entry) => entry.sessionHash === hash && entry.sessionExpires > Date.now());
+  const account = store.accounts.find((entry) => (Array.isArray(entry.sessions) && entry.sessions.some((session) => session.hash === hash && session.expires > Date.now())) || (entry.sessionHash === hash && entry.sessionExpires > Date.now()));
   if (!account) throw new ApiError(401, 'Session expired. Sign in again.');
   return account;
 }
-
 function clanSummary(clan) {
   return {
     id: clan.id,
@@ -485,8 +490,10 @@ async function handleApi(request, response, url) {
   }
 
   if (request.method === 'POST' && url.pathname === '/api/signout') {
-    account.sessionHash = '';
-    account.sessionExpires = 0;
+    const match = /^Bearer ([\\w-]{30,100})$/.exec(request.headers.authorization || '');
+    const hash = match ? tokenHash(match[1]) : '';
+    if (Array.isArray(account.sessions)) account.sessions = account.sessions.filter((session) => session.hash !== hash);
+    if (account.sessionHash === hash) { account.sessionHash = ''; account.sessionExpires = 0; }
     await persistStore();
     sendJson(response, 200, { ok: true });
     return;
