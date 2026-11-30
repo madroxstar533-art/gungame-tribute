@@ -182,6 +182,31 @@ let apiBase=defaultApiBase,authToken='',authUser=null,authMode='signin',authStat
 const legacyChatEndpoint=(location.protocol=='https:'?'wss://':'ws://')+defaultChatWsHost+':3000/chat',defaultChatEndpoint=hostedOnline?(location.protocol=='https:'?'wss://':'ws://')+location.host+'/chat':(location.protocol=='https:'?'wss://':'ws://')+defaultChatWsHost+':'+localServerPort+'/chat';
 let chatEndpoint=defaultChatEndpoint,chatRoom='lobby',chatSocket=null,chatStatus='Not connected.',chatLines=[],availableLobbies=[],youtubeId='',youtubeUrl='',youtubeStatus='Paste a YouTube video link to load it.';
 const toast=s=>{msg=s;mt=3};
+const SAVED_MAPS_KEY='gungame-tribute-maps-v1';
+let savedMaps=[],activeSavedMap=null;
+try{const rawMaps=localStorage.getItem(SAVED_MAPS_KEY);if(rawMaps){const parsed=JSON.parse(rawMaps);if(Array.isArray(parsed))savedMaps=parsed.filter(m=>m&&typeof m.id=='string'&&typeof m.name=='string'&&Array.isArray(m.tiles)&&m.tiles.length<=5000).slice(0,30)}}catch(error){console.warn('Saved maps could not be read.',error)}
+function persistSavedMaps(){try{localStorage.setItem(SAVED_MAPS_KEY,JSON.stringify(savedMaps));return true}catch(error){console.error('Could not save maps.',error);toast('Could not save maps: browser storage may be full');return false}}
+function saveCurrentMap(){
+if(multiplayer){toast('Save custom maps in an offline Sandbox game.');return}
+const name=prompt('Name your map (up to 32 characters):','My Arena');if(name===null)return;
+const clean=name.trim().slice(0,32);if(!clean){toast('Enter a map name first.');return}
+const record={id:'map-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),name:clean,baseMap:mi,min:floorMinX,max:floorMaxX,tiles:[...map.entries()].slice(0,5000)};
+const previous=savedMaps.findIndex(m=>m.name.toLowerCase()===clean.toLowerCase());
+if(previous>=0){if(!confirm('A map with this name already exists. Replace it?'))return;record.id=savedMaps[previous].id;savedMaps[previous]=record}
+else{if(savedMaps.length>=30){toast('You can save up to 30 maps. Delete one first.');return}savedMaps.push(record)}
+if(!persistSavedMaps())return;activeSavedMap=record;toast('Map "'+clean+'" saved on this device.');if(so&&pv=='maps')rdr()
+}
+function loadSavedMap(id){
+if(multiplayer){toast('Custom maps can only be loaded in offline mode.');return}
+const saved=savedMaps.find(m=>m.id===id);if(!saved){toast('Saved map not found.');return}
+activeSavedMap=saved;mi=Number.isInteger(saved.baseMap)&&saved.baseMap>=0&&saved.baseMap<7?saved.baseMap:0;reset();sync();closePanel();toast('Loaded "'+saved.name+'".')
+}
+function deleteSavedMap(id){
+const index=savedMaps.findIndex(m=>m.id===id);if(index<0)return;
+const name=savedMaps[index].name;if(!confirm('Delete "'+name+'"?'))return;
+savedMaps.splice(index,1);if(activeSavedMap&&activeSavedMap.id===id)activeSavedMap=null;
+if(persistSavedMaps()){toast('Saved map deleted.');rdr()}
+}
 function sol(t,e){return t==1||t==2||t==5||t==9||t==11||t==12||t==13||t==16||(t>=18&&t<=27)||t==30||t==37||((t==3||t==4)&&!(pvp==2&&e.team==t-2))}
 function build(i){mi=i;floorMinX=-30;floorMaxX=59;map=new Map();hp=new Map();
 const s=(x,y,t)=>{if(t)setTile(x,y,t)};
@@ -208,7 +233,7 @@ function spawn(e){const x=pvp==2?(e.team==1?2+Math.random()*3:25+Math.random()*3
 if(e===P&&e.checkpoint){e.x=e.checkpoint.x;e.y=e.checkpoint.y}else{e.x=x*T;e.y=T}
 e.vx=e.vy=0;while(hit(e)&&e.y<H*T-60)e.y+=T;e.hp=100;e.shield=0;e.dead=0;e.fu=100;e.fl=null}
 function resetFlags(){flags.forEach(f=>{f.c=null;f.x=f.hx;f.y=f.hy});ents.forEach(e=>e.fl=null)}
-function reset(){bul=[];fx=[];pt=[];caps=[0,0];build(mi);P=P||mk('You',0);if(!profileLoaded)loadProfile(P);P.k=P.dd=0;P.fl=null;ents=[P];
+function reset(){bul=[];fx=[];pt=[];caps=[0,0];build(mi);if(activeSavedMap&&Array.isArray(activeSavedMap.tiles)){map=new Map(activeSavedMap.tiles.filter(entry=>Array.isArray(entry)&&entry.length===2&&typeof entry[0]=='string'&&Number.isInteger(entry[1])&&entry[1]>=0&&entry[1]<=37));hp=new Map([...map.keys()].map(k=>[k,3]));if(Number.isInteger(activeSavedMap.min))floorMinX=activeSavedMap.min;if(Number.isInteger(activeSavedMap.max))floorMaxX=activeSavedMap.max}P=P||mk('You',0);if(!profileLoaded)loadProfile(P);P.k=P.dd=0;P.fl=null;ents=[P];
 const B=mode==5?['YOLO_swag.420','undeRcontroL','Ardl','Steffano','DeChristian','DaeJong']:mode==4?['[NCS] Ninja','[EPS] Epic','[DGX] Dragon','[SCIR] Steel','[CSF] Blue']:['[NCS] Ninja','[EPS] Epic','[DGX] Dragon'];
 if(!multiplayer)B.forEach(n=>{const b=mk(n,1);b.pas=mode==5;ents.push(b)});if(multiplayer)for(const e of remotePlayers.values())ents.push(e);assign();ents.forEach(e=>{if(!e.remote)spawn(e)})}
 function hit(e){const x0=Math.floor(e.x/T),x1=Math.floor((e.x+e.w-1)/T),y0=Math.floor(e.y/T),y1=Math.floor((e.y+e.h-1)/T);
@@ -489,6 +514,8 @@ X.fillStyle=look?look.pants:'#2b2b2b';X.fillRect(cx-7+ph*4,top+18,6,9);X.fillRec
 X.fillStyle='#111';X.fillRect(cx-8+ph*4,top+25,8,3);X.fillRect(cx-ph*4,top+25,8,3);
 const g=X.createLinearGradient(cx-9,0,cx+9,0);g.addColorStop(0,col[0]);g.addColorStop(1,col[1]);X.fillStyle=g;X.fillRect(cx-9,top+8,18,12);
 if(look)drawOutfitDetails(X,look.outfit,cx-9,top+8,18,12);
+// Layered fabric seams, armor plates and edge highlights add depth to the small character sprite.
+X.fillStyle='rgba(8,15,20,.28)';X.fillRect(cx-8,top+18,16,1);X.fillRect(cx-8,top+9,2,9);X.fillStyle='rgba(238,246,239,.24)';X.fillRect(cx-7,top+9,1,6);X.fillRect(cx+5,top+10,2,5);X.fillStyle='rgba(12,20,25,.32)';X.fillRect(cx-5,top+11,3,3);X.fillRect(cx+2,top+11,3,3);X.fillStyle='rgba(226,210,163,.7)';X.fillRect(cx-6,top+15,2,1);X.fillRect(cx+4,top+15,2,1);
 if(look){X.fillStyle=e.team==1&&pvp==2?'#e24545':e.team==2&&pvp==2?'#4b7bea':look.trim;X.fillRect(cx+4,top+13,5,4)}
 X.fillStyle='rgba(0,0,0,.3)';X.fillRect(cx-9,top+17,18,2);X.fillStyle='rgba(255,255,255,.12)';X.fillRect(cx-9,top+8,18,2);
 X.save();const headScale=bigHeadsUntil>performance.now()?1.7:1;X.translate(cx,top+8);X.scale(headScale,headScale);X.translate(-cx,-(top+8));
@@ -1008,14 +1035,14 @@ modal('Choose a game mode',creatingGame?'Online rooms support Sandbox, Deathmatc
 else if(pv=='maps'){
 const filters=['Featured','My Levels','Favourites','All'];
 h='<div class="segmented">'+filters.map((f,i)=>'<button type="button" data-t="map-filter" data-i="'+i+'" aria-pressed="'+(mapFilter==f)+'">'+f+'</button>').join('')+'</div>';
-if(mapFilter=='My Levels'||mapFilter=='Favourites')h+='<div class="empty-state"><b>No '+(mapFilter=='My Levels'?'saved maps':'favourite maps')+' yet</b><br>This offline game currently includes seven built-in maps. Saveable or online maps are not connected.</div>';
+if(mapFilter=='My Levels'){h+='<div class="section-heading">Your saved maps <span class="section-note">'+savedMaps.length+'/30 saved on this device</span></div>';h+=savedMaps.length?'<div class="card-grid">'+savedMaps.map(m=>'<article class="choice-card"><div class="choice-title">'+htmlText(m.name)+'<span>✦</span></div><p class="choice-description">'+m.tiles.length+' placed blocks · custom map</p><button class="dialog-action" type="button" data-t="saved-map-load" data-id="'+m.id+'">Load map</button><button type="button" data-t="saved-map-delete" data-id="'+m.id+'">Delete</button></article>').join('')+'</div>':'<div class="empty-state"><b>No saved maps yet</b><br>Open Map Editor in Sandbox, then choose Save current map.</div>'}else if(mapFilter=='Favourites')h+='<div class="empty-state"><b>No favourite maps yet</b><br>Favourite maps are not available yet.</div>';
 else{
 h+='<div class="card-grid">'+NAMES.map((n,i)=>'<button class="choice-card" data-t="map" data-i="'+i+'" aria-pressed="'+(mi==i)+'" '+(multiplayer&&!hostGame?'disabled aria-disabled="true"':'')+'><canvas class="preview-canvas" width="300" height="136" data-map-preview="'+i+'" aria-label="'+n+' map preview"></canvas><div class="choice-title">'+n+'<span>›</span></div><p class="choice-description">'+MAP_INFO[i]+'</p><span class="card-status '+(mi==i?'gold':'')+'">'+(multiplayer&&!hostGame?'Host only':mi==i?'Loaded map':'Preview map')+'</span></button>').join('')+'</div>';
 }
 modal('Choose a map',multiplayer?(hostGame?'The host selection updates the map for everyone in this room.':'Only the host can change the online map.'):'Preview a built-in arena before loading it. Selecting a map restarts the current round.',h);
 }
 else if(pv=='edit'){
-h='<div class="edit-toolbar"><div><b>'+(edit?'Editing is enabled':'Editing is paused')+'</b><div class="section-note">Selected block: '+(BLOCKS.find(b=>b[1]==sel)||BLOCKS[0])[0]+' · Left click places · Right click removes</div></div><button class="dialog-action" type="button" data-t="edit-toggle">'+(edit?'Turn edit mode off':'Enter edit mode')+'</button></div>';
+h='<div class="edit-toolbar"><div><b>'+(edit?'Editing is enabled':'Editing is paused')+'</b><div class="section-note">Selected block: '+(BLOCKS.find(b=>b[1]==sel)||BLOCKS[0])[0]+' · Left click places · Right click removes</div></div><div><button class="dialog-action" type="button" data-t="map-save">Save current map</button><button type="button" data-t="maps">My saved maps</button><button type="button" data-t="edit-toggle">'+(edit?'Turn edit mode off':'Enter edit mode')+'</button></div></div>';
 [['Physical','Physical'],['Decoration','Decoration'],['Objectives','Objective'],['Fluids','Fluid']].forEach(group=>{const list=BLOCKS.map((b,i)=>({b:b,i:i})).filter(o=>o.b[2]==group[1]);h+='<div class="section-heading">'+group[0]+'<span class="section-note">'+list.length+' blocks</span></div><div class="card-grid">'+list.map(o=>'<button class="choice-card" data-t="block" data-i="'+o.i+'" aria-pressed="'+(sel==o.b[1])+'"><canvas class="tile-preview" width="64" height="64" data-block-preview="'+o.b[1]+'"></canvas><div class="choice-title">'+o.b[0]+'<span>›</span></div><span class="card-status '+(sel==o.b[1]?'gold':'')+'">'+(sel==o.b[1]?'Selected':'Choose block')+'</span></button>').join('')+'</div>'});
 modal('Map editor','Choose a block preview, then place it on the map. Edit mode is available in Sandbox.',h);
 }
@@ -1132,6 +1159,9 @@ P.handle=name;P.name=(P.clanTag?'['+P.clanTag+'] ':'')+P.handle;if(saveProfile()
 if(t=='mode'){if(creatingGame&&i==3){toast('Capture the Flag is currently offline only.');return}if(creatingGame){creatingGame=false;startHostedGame(i)}else if(i==5)startTutorial();else setMode(i);closePanel();return}
 if(t=='map'){if(multiplayer){if(!hostGame){toast('Only the host can change the online map.');return}if(!networkReady||!sendNetworkMessage({type:'map-change',map:i})){toast('Map change could not be sent to the room.');return}closePanel();return}mi=i;reset();sync();closePanel();toast(NAMES[i]+' loaded');return}
 if(t=='map-filter'){mapFilter=['Featured','My Levels','Favourites','All'][i];rdr();return}
+if(t=='map-save'){saveCurrentMap();return}
+if(t=='saved-map-load'){loadSavedMap(b.dataset.id);return}
+if(t=='saved-map-delete'){deleteSavedMap(b.dataset.id);return}
 if(t=='edit-toggle'){toggleEdit();return}
 if(t=='block'){sel=BLOCKS[i][1];edit=true;sync();toast(BLOCKS[i][0]+' selected');rdr();return}
 if(t=='clan'){P.clanTag=i<0?'':CL[i][0];P.name=(P.clanTag?'['+P.clanTag+'] ':'')+P.handle;if(saveProfile())toast(i<0?'Clan tag cleared':'['+CL[i][0]+'] tag selected');rdr();return}
