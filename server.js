@@ -25,7 +25,9 @@ const allowedOrigins = new Set(
 
 function originAllowed(request) {
   const origin = request.headers.origin;
-  if (typeof origin !== 'string') return false;
+  // Same-origin GET fetches may omit Origin entirely; cross-origin browser
+  // requests include it and are still checked against the allowlist below.
+  if (typeof origin !== 'string') return true;
   if (allowedOrigins.has(origin)) return true;
   try {
     return new URL(origin).host === request.headers.host;
