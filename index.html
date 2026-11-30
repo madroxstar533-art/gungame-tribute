@@ -354,7 +354,7 @@ if(message.type=='ranked-queue-joined'){
 rankedQueuePending=false;rankedQueued=true;rankedStatus='Searching for a fair match... Queue position '+(message.position||1)+'. Your rating: '+(message.rating||1000)+' ('+(message.tier||'Bronze')+').';if(so&&pv=='ranked')rdr();return true
 }
 if(message.type=='ranked-match-found'){
-rankedQueuePending=false;rankedQueued=false;rankedMatchActive=true;rankedRoundFinished=false;rankedStatus='Match found! Loading the ranked arena...';chatRoom=message.room||chatRoom;networkWait='Found a ranked opponent · room '+chatRoom;if(so&&pv=='ranked')rdr();return true
+rankedQueuePending=false;rankedQueued=false;rankedMatchActive=true;rankedRoundFinished=false;rankedStatus='Match found! Loading the ranked arena...';chatRoom=message.room||chatRoom;chatStatus='Ranked match found in '+chatRoom+'.';networkWait='Found a ranked opponent · room '+chatRoom;if(so&&pv=='ranked')rdr();return true
 }
 if(message.type=='ranked-queue-cancelled'){rankedQueuePending=false;rankedQueued=false;rankedStatus='Ranked matchmaking cancelled.';if(so&&pv=='ranked')rdr();return true}
 if(message.type=='ranked-update'){
@@ -402,7 +402,7 @@ if(message.type=='player-hit'){applyNetworkHit(message);return true}
 if(message.type=='custom-map'){if(applyCustomMap(message.map)){networkWait=(hostGame?'Hosting ':'In ')+MODES[mode]+' · room '+chatRoom;toast('Host synchronised a custom map for everyone.')}return true}
 if(message.type=='tile-set'){setTile(message.x,message.y,message.tile);return true}
 if(message.type=='game-host'){hostGame=true;networkHost=true;adminOutput='Host controls are ready. You are now the room host.';sync();return true}
-if(message.type=='game-left'){networkReady=false;networkHost=false;multiplayer=false;networkJoinPending=false;rankedMatchActive=false;networkWait='Left online match';clearRemotePlayers();sync();return true}
+if(message.type=='game-left'){networkReady=false;networkHost=false;multiplayer=false;networkJoinPending=false;rankedMatchActive=false;rankedRoundFinished=false;networkWait='Left online match';clearRemotePlayers();sync();return true}
 return false
 }
 function dmg(e,d,o){if(e.dead||e===P&&infiniteHealth)return;if(hostGame&&oneHitKills&&o===P)d=99999;if(e.remote){if(o===P)sendNetworkMessage({type:'player-hit',victimId:e.networkId,damage:Math.min(100,d),weapon:o.wp});return}if(e.shield>0){const absorbed=Math.min(e.shield,d);e.shield-=absorbed;d-=absorbed;if(d<=0)return}e.hp-=d;if(e.hp<=0){e.dead=2;e.dd++;if(o&&o!==e){o.k++;if(o===P)rewardPlayerKill();if(mode==4&&o.k){o.k+=Math.max(.5,o.k/2)}}if(e===P&&mode==4){P.wp=0;P.own=[0];P.$=1500;P.jt=1;P.bo=1;P.k=0;toast('Survival reset: default gun and equipment')}if(e.fl){e.fl.c=null;e.fl.x=e.fl.hx;e.fl.y=e.fl.hy;e.fl=null}}}
@@ -1094,7 +1094,7 @@ socket.addEventListener('error',()=>{if(chatSocket!==socket)return;chatStatus='C
 socket.addEventListener('close',()=>{if(chatSocket!==socket)return;networkReady=false;networkHost=false;networkId='';networkJoinPending=false;if(rankedQueuePending||rankedQueued){rankedQueuePending=false;rankedQueued=false;rankedStatus='Disconnected from ranked matchmaking.'}if(rankedMatchActive){rankedMatchActive=false;rankedStatus='Disconnected from ranked match. Completed rating changes were saved.'}rankedRoundFinished=false;clearRemotePlayers();if(multiplayer)networkWait='Disconnected from room';chatStatus='Disconnected.';sync();updateChatView()})
 }
 function disconnectChat(){
-if(chatSocket){if(rankedQueuePending||rankedQueued)chatSocket.send(JSON.stringify({type:'ranked-queue-cancel'}));if(multiplayer&&networkReady)chatSocket.send(JSON.stringify({type:'game-leave'}));const socket=chatSocket;chatSocket=null;socket.close()}
+if(chatSocket){if(chatSocket.readyState===WebSocket.OPEN&&(rankedQueuePending||rankedQueued))chatSocket.send(JSON.stringify({type:'ranked-queue-cancel'}));if(chatSocket.readyState===WebSocket.OPEN&&multiplayer&&networkReady)chatSocket.send(JSON.stringify({type:'game-leave'}));const socket=chatSocket;chatSocket=null;socket.close()}
 multiplayer=false;networkReady=false;networkHost=false;networkId='';networkJoinPending=false;rankedQueuePending=false;rankedQueued=false;rankedMatchActive=false;rankedRoundFinished=false;networkWait='Offline';clearRemotePlayers();chatStatus='Disconnected.';sync();updateChatView()
 }
 function sendChat(){
@@ -1316,7 +1316,7 @@ if(t=='clan-center'){clans();return}
 if(t=='friends'){friends();return}
 if(t=='leaderboard'){panel('leaderboard');refreshLeaderboard();return}
 if(t=='leaderboard-refresh'){refreshLeaderboard();return}
-if(t=='ranked'){panel('ranked');refreshRankedLeaderboard();if(authToken&&!authUser)ensureAccountSession().then(ok=>{if(ok&&so&&pv=='ranked')rdr()});return}
+if(t=='ranked'){panel('ranked');refreshRankedLeaderboard();if(authToken)accountRequest('/me').then(result=>{authUser=result.user;if(so&&pv=='ranked')rdr()}).catch(error=>{rankedStatus=error.message;if(so&&pv=='ranked')rdr()});return}
 if(t=='ranked-queue'){startRankedQueue();return}
 if(t=='ranked-cancel'){cancelRankedQueue();return}
 if(t=='ranked-refresh'){refreshRankedLeaderboard();if(authToken)accountRequest('/me').then(result=>{authUser=result.user;if(so&&pv=='ranked')rdr()}).catch(error=>{rankedStatus=error.message;if(so&&pv=='ranked')rdr()});return}
