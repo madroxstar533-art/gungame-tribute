@@ -81,7 +81,7 @@ function broadcast(room, value, except) {
 function getGameRoom(room) {
   let state = gameRooms.get(room);
   if (!state) {
-    state = { match: null, hostId: null, nextTeam: 0, tiles: new Map() };
+    state = { match: null, hostId: null, nextTeam: 0, tiles: new Map(), customMap: null };
     gameRooms.set(room, state);
   }
   return state;
@@ -878,6 +878,7 @@ sockets.on('connection', (socket) => {
         team: socket.team,
         isHost: socket.gameHost,
         match: state.match,
+        customMap: state.customMap,
         players,
         tiles: [...state.tiles].map(([coordinate, tile]) => {
           const [y, x] = coordinate.split(',').map(Number);
@@ -909,6 +910,7 @@ sockets.on('connection', (socket) => {
       }
       state.match = { map, mode, pvp, infiniteHealth: false };
       state.hostId = socket.playerId;
+      state.customMap = null;
       state.tiles.clear();
       socket.gameHost = true;
       let team = 0;
@@ -934,6 +936,7 @@ sockets.on('connection', (socket) => {
         return;
       }
       state.match.map = message.map;
+      state.customMap = null;
       state.tiles.clear();
       for (const client of sockets.clients) {
         if (!client.joined || !client.gameJoined || client.room !== socket.room) continue;
@@ -1073,6 +1076,39 @@ sockets.on('connection', (socket) => {
         hp: victim.health,
         killed
       });
+      return;
+    }
+
+    if (message.type === 'custom-map') {
+      if (!socket.gameJoined) return;
+      const state = gameRooms.get(socket.room);
+      if (!state || !state.match || state.hostId !== socket.playerId || state.match.mode !== 0 || !Array.isArray(message.tiles) || message.tiles.length > 5000) {
+        send(socket, { type: 'error', message: 'Only the room host can synchronise a custom map in Sandbox.' });
+        return;
+      }
+      const tiles = new Map();
+      for (const item of message.tiles) {
+        if (!item || !Number.isInteger(item.x) || Math.abs(item.x) > 1000000 || !Number.isInteger(item.y) || item.y < 0 || item.y >= 17 || !Number.isInteger(item.tile) || item.tile < 0 || item.tile > 37) continue;
+        if (item.tile) tiles.set(`${item.y},${item.x}`, item.tile);
+        if (tiles.size >= 5000) break;
+      }
+      const baseMap = Number.isInteger(message.baseMap) && message.baseMap >= 0 && message.baseMap <= 6 ? message.baseMap : state.match.map;
+      state.match.map = baseMap;
+      state.customMap = {
+        name: typeof message.name === 'string' ? message.name.slice(0, 32) : 'Custom map',
+        baseMap,
+        min: Number.isInteger(message.min) ? Math.max(-1000000, Math.min(1000000, message.min)) : -30,
+        max: Number.isInteger(message.max) ? Math.max(-1000000, Math.min(1000000, message.max)) : 59,
+        tiles: [...tiles].map(([coordinate, tile]) => { const [y, x] = coordinate.split(',').map(Number); return { x, y, tile }; })
+      };
+      state.tiles = tiles;
+      for (const client of sockets.clients) {
+        if (!client.joined || !client.gameJoined || client.room !== socket.room) continue;
+        client.health = 100;
+        client.dead = false;
+        client.playerState = null;
+        send(client, { type: 'custom-map', map: state.customMap });
+      }
       return;
     }
 
