@@ -494,6 +494,9 @@ for(let i=0;i<38;i++){const x=(i*79+tm*19)%(C.width+8)-4,y=(i*53+tm*32)%(C.heigh
 function gate(px,py,t){if(t>=18&&t<=37){extendedTile(X,t,px,py,T,T,tm);return}const c=t==3?'255,70,60':'70,110,255';X.fillStyle='rgba('+c+',.18)';X.fillRect(px,py,T,T);X.fillStyle='#4a4f57';X.fillRect(px+3,py,4,T);X.fillRect(px+T-7,py,4,T);X.fillStyle='rgba('+c+','+(.5+.2*Math.sin(tm*4+py))+')';X.fillRect(px+10,py,12,T)}
 function tiles(){for(const [k,t] of map){const p=k.split(',').map(Number),y=p[0],x=p[1];if(!t)continue;const px=x*T,py=y*T;
 if(px+T<cameraX||px>cameraX+C.width||py+T<cameraY||py>cameraY+C.height)continue;
+if(t==1&&gameSprites.grass&&gameSprites.grass.complete&&gameSprites.grass.naturalWidth){X.drawImage(gameSprites.grass,px,py,T,T);continue}
+if(t==2&&gameSprites.crate&&gameSprites.crate.complete&&gameSprites.crate.naturalWidth){X.drawImage(gameSprites.crate,px,py,T,T);continue}
+if(t==9&&gameSprites.stone&&gameSprites.stone.complete&&gameSprites.stone.naturalWidth){X.drawImage(gameSprites.stone,px,py,T,T);continue}
 if(t==1){const textureIndex=((x*7+y*3)%4+4)%4;X.drawImage(DIRT[textureIndex],px,py);if(!getTile(x,y-1))X.drawImage(GRASS,px,py);if((hp.get(k)||3)<3){X.strokeStyle='rgba(20,10,0,.7)';X.beginPath();X.moveTo(px+6,py+4);X.lineTo(px+16,py+16);X.lineTo(px+10,py+28);if((hp.get(k)||3)<2){X.moveTo(px+16,py+16);X.lineTo(px+28,py+22)}X.stroke()}}
 else if(t==2)X.drawImage(CRATE,px,py);else if(t==5)X.drawImage(PLATFORM,px,py);else if(t==9){X.drawImage(STONE,px,py);X.fillStyle='#202e42';X.beginPath();X.arc(px+16,py+16,7,0,Math.PI*2);X.fill();X.fillStyle='#a7c2ce';X.beginPath();X.arc(px+16,py+16,4,0,Math.PI*2);X.fill();X.fillStyle='#34495c';X.fillRect(px+14,py+14,4,4)}else if(t==10){X.fillStyle='rgba(37,130,195,.72)';X.fillRect(px,py,T,T);X.fillStyle='rgba(191,238,245,.75)';X.fillRect(px+((tm*18|0)%24),py+5,8,2);X.fillRect(px+((tm*11|0)%18),py+19,6,1)}else if(t==11){X.fillStyle='#70462c';X.fillRect(px+7,py,T-14,T);for(let yy=4;yy<T;yy+=8){X.fillStyle='#b98a4e';X.fillRect(px+5,py+yy,T-10,3);X.fillStyle='#51372d';X.fillRect(px+5,py+yy+3,T-10,2)}}else if(t==12||t==13){X.fillStyle=t==12?'#dc3a32':'#3c67d8';X.fillRect(px+5,py+3,T-10,T-3);X.fillStyle='#fff';X.fillRect(px+10,py+9,12,12)}else if(t==14||t==15){X.fillStyle='#55463c';X.fillRect(px+7,py+3,3,T);X.fillStyle=t==14?'#dc3a32':'#3c67d8';X.fillRect(px+10,py+5,17,12)}else if(t>=6&&t<=8){X.fillStyle='#b9ca35';X.fillRect(px,py,T,T);X.fillStyle='#44551d';X.font='18px sans-serif';X.textAlign='center';X.fillText(t==6?'↑':t==7?'←':'→',px+16,py+22);X.textAlign='left'}else if(t==16){X.fillStyle='#60412e';X.fillRect(px+13,py+12,6,20);X.fillStyle='#95633a';X.fillRect(px+14,py+17,2,13);for(let ry=0;ry<4;ry++)for(let rx=0;rx<5;rx++){const lx=px+4+rx*6+(ry%2)*2,ly=py+2+ry*5;X.fillStyle=['#1b6545','#278044','#3b9a49','#56ac4d'][(rx*3+ry*5+x+y+40)%4];X.fillRect(lx,ly,7,6)}X.fillStyle='rgba(198,230,105,.72)';X.fillRect(px+8,py+4,3,2);X.fillRect(px+21,py+9,2,2)}else if(t==17){X.fillStyle='#754d2a';X.fillRect(px+14,py+10,4,22);X.fillStyle='#d6b26a';X.fillRect(px+4,py+4,24,10);X.strokeStyle='#754d2a';X.strokeRect(px+4,py+4,24,10)}else gate(px,py,t);
 // Fine deterministic grit, scratches and edge shading give surfaces a less flat, more material-like finish.
@@ -552,7 +555,14 @@ else if(outfit=='hazmat'){g.fillStyle='#d2b63c';g.fillRect(x+w*.12,y+h*.16,w*.76
 else if(outfit=='tactical'){g.fillStyle='#25343a';g.fillRect(x+w*.2,y+h*.12,w*.15,h*.78);g.fillRect(x+w*.65,y+h*.12,w*.15,h*.78);g.fillStyle='#c4a86d';g.fillRect(x+w*.13,y+h*.62,w*.25,h*.22);g.fillRect(x+w*.62,y+h*.62,w*.25,h*.22)}
 else if(outfit=='sport'){g.fillStyle='#e4e6dc';g.fillRect(x+w*.16,y+h*.14,w*.1,h*.7);g.fillRect(x+w*.74,y+h*.14,w*.1,h*.7);g.fillStyle='#283b4c';g.fillRect(x+w*.34,y+h*.72,w*.32,h*.1)}
 }
-function soldier(e){const cx=e.x+e.w/2,top=e.y+e.h-28,ph=Math.abs(e.vx)>1&&e.g?Math.sin(e.x*.14):0,look=e===P||e.remote?e.look:null,
+const gameSprites={};for(const [name,url] of Object.entries({player:'assets/player.svg',grass:'assets/grass.svg',stone:'assets/stone.svg',crate:'assets/crate.svg'})){const img=new Image();img.src=url;gameSprites[name]=img;}
+function soldier(e){
+if(gameSprites.player&&gameSprites.player.complete&&gameSprites.player.naturalWidth){
+X.fillStyle='rgba(0,0,0,.3)';X.beginPath();X.ellipse(e.x+e.w/2,e.y+e.h,12,3,0,0,Math.PI*2);X.fill();
+if(e.shield>0){X.strokeStyle='rgba(119,229,255,.75)';X.lineWidth=1.5;X.beginPath();X.ellipse(e.x+e.w/2,e.y+e.h-14,14,17,0,0,Math.PI*2);X.stroke()}
+const sw=e.w+12,sh=e.h+8,sx=e.x-6,sy=e.y-5;X.save();if(e.vx<-.5){X.translate(sx+sw,0);X.scale(-1,1);X.drawImage(gameSprites.player,0,sy,sw,sh)}else X.drawImage(gameSprites.player,sx,sy,sw,sh);X.restore();return;
+}
+const cx=e.x+e.w/2,top=e.y+e.h-28,ph=Math.abs(e.vx)>1&&e.g?Math.sin(e.x*.14):0,look=e===P||e.remote?e.look:null,
 col=look?[look.shirt,look.trim]:pvp==2?(e.team==1?['#a8322b','#7a231e']:['#2f55b8','#213c85']):['#8a6a32','#664c22'];
 X.fillStyle='rgba(0,0,0,.3)';X.beginPath();X.ellipse(cx,e.y+e.h,12,3,0,0,7);X.fill();
 if(e.shield>0){X.strokeStyle='rgba(119,229,255,.75)';X.lineWidth=1.5;X.beginPath();X.ellipse(cx,top+14,14,17,0,0,Math.PI*2);X.stroke()}
