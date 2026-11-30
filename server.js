@@ -697,6 +697,19 @@ sockets.on('connection', (socket) => {
       return;
     }
 
+    if (message.type === 'lobby-list') {
+      const rooms = [...gameRooms.entries()].flatMap(([room, state]) => {
+        const players = [...sockets.clients].filter((client) => client.joined && client.gameJoined && client.room === room);
+        if (!state.match || players.length === 0) return [];
+        const host = players.find((client) => client.playerId === state.hostId);
+        const modes = ['Sandbox', 'Deathmatch', 'Team Deathmatch', 'Capture the Flag', 'Survival', 'Tutorial'];
+        const maps = ['Blank', 'CTF Valley', 'CTF Facing Castles', 'UFO', 'CTF Cavern', 'CTF Turbine', 'LargeOpen'];
+        return [{ room, players: players.length, host: host ? host.name : 'Player', mode: modes[state.match.mode] || 'Match', map: maps[state.match.map] || 'Arena' }];
+      }).sort((a, b) => b.players - a.players || a.room.localeCompare(b.room));
+      send(socket, { type: 'lobby-list', rooms });
+      return;
+    }
+
     if (message.type === 'game-join') {
       if (!socket.joined) {
         send(socket, { type: 'error', message: 'Connect to the room before joining its game.' });
