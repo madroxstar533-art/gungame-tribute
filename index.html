@@ -180,7 +180,7 @@ const localServerPort=Number(new URLSearchParams(location.search).get('serverPor
 const AUTH_CONFIG_KEY='gungame-account-settings-v1',legacyApiBase=(location.protocol=='https:'?'https://':'http://')+defaultChatWsHost+':3000/api',hostedOnline=/^https?:$/.test(location.protocol)&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&!new URLSearchParams(location.search).get('serverPort'),defaultApiBase=hostedOnline?location.origin+'/api':(location.protocol=='https:'?'https://':'http://')+defaultChatWsHost+':'+localServerPort+'/api';
 let apiBase=defaultApiBase,authToken='',authUser=null,authMode='signin',authStatus='Not signed in.',authBusy=false,onlineClans=[],clanStatus='Loading online clans...',onlineFriends={friends:[],incoming:[],outgoing:[]},friendStatus='Sign in to add friends.',profileSyncTimer=0;
 const legacyChatEndpoint=(location.protocol=='https:'?'wss://':'ws://')+defaultChatWsHost+':3000/chat',defaultChatEndpoint=hostedOnline?(location.protocol=='https:'?'wss://':'ws://')+location.host+'/chat':(location.protocol=='https:'?'wss://':'ws://')+defaultChatWsHost+':'+localServerPort+'/chat';
-let chatEndpoint=defaultChatEndpoint,chatRoom='lobby',chatSocket=null,chatStatus='Not connected.',chatLines=[],youtubeId='',youtubeUrl='',youtubeStatus='Paste a YouTube video link to load it.';
+let chatEndpoint=defaultChatEndpoint,chatRoom='lobby',chatSocket=null,chatStatus='Not connected.',chatLines=[],availableLobbies=[],youtubeId='',youtubeUrl='',youtubeStatus='Paste a YouTube video link to load it.';
 const toast=s=>{msg=s;mt=3};
 function sol(t,e){return t==1||t==2||t==5||t==9||t==11||t==12||t==13||t==16||(t>=18&&t<=27)||t==30||t==37||((t==3||t==4)&&!(pvp==2&&e.team==t-2))}
 function build(i){mi=i;floorMinX=-30;floorMaxX=59;map=new Map();hp=new Map();
@@ -271,7 +271,13 @@ if(message.killed){const attacker=message.attackerId==networkId?P:remotePlayers.
 function handleNetworkMessage(message){
 if(message.type=='welcome'){
 networkId=message.playerId||'';
+if(chatSocket&&chatSocket.readyState==WebSocket.OPEN)chatSocket.send(JSON.stringify({type:'lobby-list'}));
 if(networkJoinPending&&chatSocket&&chatSocket.readyState==WebSocket.OPEN)chatSocket.send(JSON.stringify({type:'game-join'}));
+if(so&&pv=='join')rdr();
+return true
+}
+if(message.type=='lobby-list'){
+availableLobbies=Array.isArray(message.rooms)?message.rooms:[];
 if(so&&pv=='join')rdr();
 return true
 }
@@ -709,7 +715,7 @@ function setMode(m){mode=m;pvp=[2,1,2,2,1,1][m];edit=false;tl=360;overtime=false
 function startTutorial(){creatingGame=false;leaveOnlineMatch();disconnectChat();noclip=false;noclipOrigin=null;setMode(5)}
 function startLocalGame(m){creatingGame=false;leaveOnlineMatch();disconnectChat();setMode(m)}
 function startHostedGame(m){hostGame=true;multiplayer=true;networkWait='Connecting to room '+chatRoom+'...';weather='clear';playerWalkSpeed=190;infiniteHealth=false;infiniteJetFuel=false;oneHitKills=false;noclip=false;noclipOrigin=null;adminOutput='Host controls are ready. Choose an option.';clearRemotePlayers();setMode(m);connectChat(chatEndpoint,chatRoom,true)}
-function joinOnlineMatch(endpoint,room){hostGame=false;networkWait='Connecting to room '+room+'...';connectChat(endpoint,room,false);if(so&&pv=='join')rdr()}
+function joinOnlineMatch(endpoint,room,autoJoin){hostGame=false;networkWait='Connecting to room '+room+'...';connectChat(endpoint,room,autoJoin===true);if(so&&pv=='join')rdr()}
 function enterOnlineMatch(){
 if(!chatSocket||chatSocket.readyState!==WebSocket.OPEN||!networkId){chatStatus='Connect to the room before joining the match.';if(so&&pv=='join')rdr();return}
 if(networkReady){networkWait='Already in this match.';return}
@@ -956,8 +962,9 @@ h+='<div class="section-heading">Harmless visual pranks <span class="section-not
 modal('Host Admin','Control the local game you created.',h);
 }
 else if(pv=='join'){
-h='<div class="notice-card"><b>Join an online room</b><br>Connect to the host server first, then press <b>Join Match</b> when you are ready. Connecting to chat alone never puts you in a game.</div><p class="social-status" role="status">'+htmlText(chatStatus+(networkWait!='Offline'?' · '+networkWait:''))+'</p><div class="admin-custom-row"><label for="join-endpoint">WebSocket server URL<input id="join-endpoint" class="text-field" type="url" value="'+htmlText(chatEndpoint)+'" placeholder="ws://127.0.0.1:3000/chat"></label></div><div class="admin-custom-row"><label for="join-room">Room name<input id="join-room" class="text-field" type="text" maxlength="32" value="'+htmlText(chatRoom)+'" placeholder="lobby"></label><button class="dialog-action" type="button" data-t="online-connect">Connect to room</button><button class="dialog-action" type="button" data-t="online-enter" '+(!chatSocket||chatSocket.readyState!==WebSocket.OPEN||networkReady||networkJoinPending?'disabled':'')+'>Join Match</button></div><div class="section-heading">Play offline</div><button class="choice-card" type="button" data-t="start-local"><div class="mode-art" style="--accent:#37bf91"><span class="mode-symbol">▶</span></div><div class="choice-title">Start local game</div><p class="choice-description">Launch a Sandbox match with local training bots.</p><span class="card-status">Play offline</span></button>';
-modal('Join Game','Connect to a player-hosted room, or continue offline.',h);
+h='<div class="notice-card"><b>Join an online room</b><br>Connect to the host server first, then press <b>Join Match</b> when you are ready. Connecting to chat alone never puts you in a game.</div><p class="social-status" role="status">'+htmlText(chatStatus+(networkWait!='Offline'?' · '+networkWait:''))+'</p><div class="admin-custom-row"><label for="join-endpoint">WebSocket server URL<input id="join-endpoint" class="text-field" type="url" value="'+htmlText(chatEndpoint)+'" placeholder="ws://127.0.0.1:3000/chat"></label></div><div class="admin-custom-row"><label for="join-room">Room name<input id="join-room" class="text-field" type="text" maxlength="32" value="'+htmlText(chatRoom)+'" placeholder="lobby"></label><button class="dialog-action" type="button" data-t="online-connect">Connect to room</button><button class="dialog-action" type="button" data-t="online-enter" '+(!chatSocket||chatSocket.readyState!==WebSocket.OPEN||networkReady||networkJoinPending?'disabled':'')+'>Join Match</button></div><div class="section-heading">Public lobbies <span class="section-note">Active matches on this server</span><button class="dialog-action" type="button" data-t="lobby-refresh">Refresh</button></div><div class="card-grid">'+(availableLobbies.length?availableLobbies.map(l=>'<article class="choice-card"><div class="choice-title">'+htmlText(l.room)+'<span class="card-status">'+l.players+' players</span></div><p class="choice-description">Host: '+htmlText(l.host||'Player')+' · '+htmlText(l.mode||'Match')+' · '+htmlText(l.map||'Arena')+'</p><button class="dialog-action" type="button" data-t="lobby-join" data-room="'+htmlText(l.room)+'">Join this game</button></article>').join(''):'<div class="empty-state">No active public matches yet. Create a game or refresh in a moment.</div>')+'</div><div class="section-heading">Play offline</div><button class="choice-card" type="button" data-t="start-local"><div class="mode-art" style="--accent:#37bf91"><span class="mode-symbol">▶</span></div><div class="choice-title">Start local game</div><p class="choice-description">Launch a Sandbox match with local training bots.</p><span class="card-status">Play offline</span></button>';
+modal('Join Game','Browse public matches and join with one click, or connect to a room manually.',h);
+if(chatSocket&&chatSocket.readyState==WebSocket.OPEN)chatSocket.send(JSON.stringify({type:'lobby-list'}));
 }
 else if(pv=='polls'){
 h='<div class="notice-card"><b>Community Polls · local preview</b><br>These sample votes stay on this device for the current session and are not sent to a server.</div><div class="section-heading">What should be added next?</div><div class="card-grid">'+POLL_OPTIONS.map((o,i)=>'<button class="choice-card poll-option" data-t="vote" data-i="'+i+'" aria-pressed="'+(pollVote==i)+'"><strong>'+o+'</strong><span class="card-status '+(pollVote==i?'gold':'')+'">'+(pollVote==i?'Your vote':'Vote')+'</span></button>').join('')+'</div>'+(pollVote>=0?'<p class="section-note" style="margin-top:12px">Thanks — your vote is recorded locally for this session.</p>':'');
@@ -1069,6 +1076,8 @@ if(t=='chat-disconnect'){disconnectChat();rdr();return}
 if(t=='youtube-load'){loadYouTube($('youtube-url').value);rdr();return}
 if(t=='youtube-stop'){stopYouTube();rdr();return}
 if(t=='online-connect'){joinOnlineMatch($('join-endpoint').value,$('join-room').value.trim());return}
+if(t=='lobby-refresh'){if(chatSocket&&chatSocket.readyState==WebSocket.OPEN){chatSocket.send(JSON.stringify({type:'lobby-list'}));chatStatus='Refreshing public lobbies...'}else{chatStatus='Connect to the game server first to browse public lobbies.'}rdr();return}
+if(t=='lobby-join'){joinOnlineMatch($('join-endpoint').value||chatEndpoint,b.dataset.room,true);return}
 if(t=='online-enter'){enterOnlineMatch();if(networkReady)closePanel();else if(so&&pv=='join')rdr();return}
 if(t=='join'){panel('join');return}
 if(t=='clan-center'){clans();return}
