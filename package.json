@@ -4,7 +4,14 @@
   "private": true,
   "description": "Gungame Tribute: game page, accounts API and multiplayer WebSocket server",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "ws": "^8.18.3" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.3",
+    "google-auth-library": "^10.3.0"
+  }
 }
