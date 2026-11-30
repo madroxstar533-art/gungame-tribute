@@ -141,7 +141,7 @@ function leaveGame(socket) {
     const account = store.accounts.find((entry) => entry.id === socket.accountId);
     if (account) {
       const current = rankedProfile(account);
-      account.ranked = { rating: current.rating, matches: current.matches + 1, kills: current.kills, deaths: current.deaths };
+      account.ranked = { rating: current.rating, matches: current.matches + 1, wins: current.wins, losses: current.losses, kills: current.kills, deaths: current.deaths };
       send(socket, { type: 'ranked-update', ranked: rankedProfile(account) });
       persistStore().catch((error) => console.error('Could not save ranked match result:', error));
     }
@@ -392,7 +392,7 @@ function rankedProfile(account) {
   const integer = (key, fallback, min, max) => Number.isSafeInteger(saved[key]) && saved[key] >= min && saved[key] <= max ? saved[key] : fallback;
   const rating = integer('rating', 1000, 0, 100000);
   const tier = rating >= 2200 ? 'Elite' : rating >= 1900 ? 'Diamond' : rating >= 1650 ? 'Platinum' : rating >= 1400 ? 'Gold' : rating >= 1200 ? 'Silver' : 'Bronze';
-  return { rating, tier, matches: integer('matches', 0, 0, 999999999), kills: integer('kills', 0, 0, 999999999), deaths: integer('deaths', 0, 0, 999999999) };
+  return { rating, tier, matches: integer('matches', 0, 0, 999999999), wins: integer('wins', 0, 0, 999999999), losses: integer('losses', 0, 0, 999999999), kills: integer('kills', 0, 0, 999999999), deaths: integer('deaths', 0, 0, 999999999) };
 }
 
 function accountSummary(account) {
@@ -402,7 +402,7 @@ function accountSummary(account) {
 }
 
 function accountForSocketToken(token) {
-  if (typeof token !== 'string' || !/^[\\w-]{30,100}$/.test(token)) return null;
+  if (typeof token !== 'string' || !/^[\w-]{30,100}$/.test(token)) return null;
   const hash = tokenHash(token);
   return store.accounts.find((entry) => (Array.isArray(entry.sessions) && entry.sessions.some((session) => session && session.hash === hash && session.expires > Date.now())) || (entry.sessionHash === hash && entry.sessionExpires > Date.now())) || null;
 }
@@ -435,6 +435,7 @@ function tryMatchRankedQueue() {
     const map = crypto.randomInt(1, 7);
     const state = getGameRoom(room);
     state.match = { map, mode: 1, pvp: 1, infiniteHealth: false, ranked: true };
+    state.rankedStartedAt = Date.now();
     state.hostId = players[0].playerId;
     state.rankedCounted = new Set();
     state.rankedStats = new Map();
@@ -464,7 +465,7 @@ function updateRankedForSocket(socket, delta, stat) {
   const account = store.accounts.find((entry) => entry.id === socket.accountId);
   if (!account) return;
   const current = rankedProfile(account);
-  account.ranked = { rating: Math.max(0, Math.min(100000, current.rating + delta)), matches: current.matches, kills: current.kills + (stat === 'kills' ? 1 : 0), deaths: current.deaths + (stat === 'deaths' ? 1 : 0) };
+  account.ranked = { rating: Math.max(0, Math.min(100000, current.rating + delta)), matches: current.matches, wins: current.wins, losses: current.losses, kills: current.kills + (stat === 'kills' ? 1 : 0), deaths: current.deaths + (stat === 'deaths' ? 1 : 0) };
   send(socket, { type: 'ranked-update', ranked: rankedProfile(account) });
 }
 
@@ -1110,6 +1111,32 @@ sockets.on('connection', (socket) => {
       return;
     }
 
+    if (message.type === 'ranked-match-finish') {
+      const state = gameRooms.get(socket.room);
+      if (!socket.gameJoined || !state || !state.match || !state.match.ranked || state.hostId !== socket.playerId || state.match.rankedFinished) return;
+      if (Date.now() - (state.rankedStartedAt || Date.now()) < 330000) { send(socket, { type: 'error', message: 'Ranked matches cannot be finished before the six-minute round ends.' }); return; }
+      state.match.rankedFinished = true;
+      const scores = [...(state.rankedStats || new Map()).entries()];
+      const winnerEntry = scores.reduce((best, entry) => !best || entry[1].kills > best[1].kills ? entry : best, null);
+      const tied = scores.length < 2 || scores[0][1].kills === scores[1][1].kills;
+      const winnerId = tied ? null : winnerEntry[0];
+      for (const client of sockets.clients) {
+        if (!client.joined || !client.gameJoined || client.room !== socket.room) continue;
+        const account = store.accounts.find((entry) => entry.id === client.accountId);
+        if (!account) continue;
+        const current = rankedProfile(account);
+        const won = winnerId === client.accountId;
+        const lost = winnerId !== null && !won;
+        account.ranked = { rating: Math.max(0, Math.min(100000, current.rating + (won ? 50 : lost ? -25 : 0))), matches: current.matches + 1, wins: current.wins + (won ? 1 : 0), losses: current.losses + (lost ? 1 : 0), kills: current.kills, deaths: current.deaths };
+        state.rankedCounted.add(client.accountId);
+        send(client, { type: 'ranked-update', ranked: rankedProfile(account) });
+      }
+      persistStore().catch((error) => console.error('Could not save ranked match result:', error));
+      const winner = winnerId ? store.accounts.find((entry) => entry.id === winnerId) : null;
+      broadcastGame(socket.room, { type: 'ranked-match-result', winner: winner ? winner.username : '', draw: !winner, scores: scores.map(([id, score]) => ({ username: store.accounts.find((entry) => entry.id === id)?.username || 'Player', kills: score.kills })) });
+      return;
+    }
+
     if (message.type === 'map-change') {
       if (!socket.gameJoined) return;
       const state = gameRooms.get(socket.room);
@@ -1250,7 +1277,7 @@ sockets.on('connection', (socket) => {
       if (killed) {
         victim.dead = true;
         victim.deadAt = now;
-        if (state && state.match && state.match.ranked) {
+        if (state && state.match && state.match.ranked && !state.match.rankedFinished) {
           if (!state.rankedStats) state.rankedStats = new Map();
           const attackerStats = state.rankedStats.get(socket.accountId) || { kills: 0, deaths: 0 };
           const victimStats = state.rankedStats.get(victim.accountId) || { kills: 0, deaths: 0 };
