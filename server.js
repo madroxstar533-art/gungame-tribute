@@ -6,7 +6,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { WebSocketServer, WebSocket } = require('ws');
 const { OAuth2Client } = require('google-auth-library');
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || undefined);
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '955695119419-eas505kemms3m7fmop996fv5olfhbl7c.apps.googleusercontent.com';
+const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 const host = process.env.HOST || '0.0.0.0';
 const port = Number(process.env.PORT || 3000);
@@ -395,18 +396,18 @@ async function handleApi(request, response, url) {
 
 
   if (request.method === 'GET' && url.pathname === '/api/config') {
-    sendJson(response, 200, { googleClientId: process.env.GOOGLE_CLIENT_ID || '' });
+    sendJson(response, 200, { googleClientId: GOOGLE_CLIENT_ID });
     return;
   }
 
   if (request.method === 'POST' && url.pathname === '/api/google-auth') {
-    if (!process.env.GOOGLE_CLIENT_ID) throw new ApiError(503, 'Google sign-in is not configured yet. Set GOOGLE_CLIENT_ID on the game server.');
+    if (!GOOGLE_CLIENT_ID) throw new ApiError(503, 'Google sign-in is not configured yet.');
     const body = await readJson(request);
     const credential = typeof body.credential === 'string' ? body.credential : '';
     if (credential.length < 100 || credential.length > 10000) throw new ApiError(400, 'Google sign-in credential is invalid.');
     let payload;
     try {
-      const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: process.env.GOOGLE_CLIENT_ID });
+      const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: GOOGLE_CLIENT_ID });
       payload = ticket.getPayload();
     } catch {
       throw new ApiError(401, 'Google could not verify this sign-in. Please try again.');
