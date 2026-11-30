@@ -670,18 +670,21 @@ authStatus=error.message;
 if(error.status==401){authToken='';authUser=null;localStorage.removeItem('gungame-account-token-v1')}
 }
 }
-async function submitAccount(mode,username,password,displayName,endpoint,confirmation){
+async function submitAccount(mode,username,password,displayName,endpoint,confirmation,recoveryCode){
 if(authBusy)return;
 username=String(username||'').trim().toLowerCase();password=String(password||'');displayName=String(displayName||'').trim();
 if(!/^[a-z0-9_]{3,24}$/.test(username)){authStatus='Username must be 3–24 letters, numbers, or underscores.';if(so&&pv=='auth')rdr();return}
 if(password.length<10||password.length>128){authStatus='Password must be 10–128 characters.';if(so&&pv=='auth')rdr();return}
-if(mode=='signup'&&password!==String(confirmation||'')){authStatus='The passwords do not match.';if(so&&pv=='auth')rdr();return}
+if((mode=='signup'||mode=='recover')&&password!==String(confirmation||'')){authStatus='The passwords do not match.';if(so&&pv=='auth')rdr();return}
+if(mode=='recover'&&!String(recoveryCode||'').trim()){authStatus='Enter your recovery code.';if(so&&pv=='auth')rdr();return}
 authBusy=true;authStatus='Connecting to the account server...';
 try{
 apiBase=normalizeApiBase(endpoint);try{localStorage.setItem(AUTH_CONFIG_KEY,JSON.stringify({apiBase}))}catch(error){console.warn('Could not save account server settings.',error)}
-const body={username,password,profile:{...accountProfile(),handle:displayName.slice(0,16)||P.handle}};
-const result=await accountRequest(mode=='signup'?'/signup':'/signin','POST',body,false);
-authToken=result.token;let remembered=true;try{localStorage.setItem('gungame-account-token-v1',authToken)}catch(error){remembered=false;console.warn('Could not remember the account session on this browser.',error)}
+const body=mode=='recover'?{username,recoveryCode:String(recoveryCode||'').trim(),newPassword:password}:{username,password,profile:{...accountProfile(),handle:displayName.slice(0,16)||P.handle}};
+const result=await accountRequest(mode=='signup'?'/signup':mode=='recover'?'/recover':'/signin','POST',body,false);
+authToken=result.token;let remembered=true;
+if(mode=='signup'&&result.recoveryCode)alert('SAVE THIS ACCOUNT RECOVERY CODE\n\n'+result.recoveryCode+'\n\nIt is shown only once. Keep it somewhere private. Anyone with this code and your username can reset your password.');
+try{localStorage.setItem('gungame-account-token-v1',authToken)}catch(error){remembered=false;console.warn('Could not remember the account session on this browser.',error)}
 authUser=result.user;applyAccountProfile(authUser);authStatus='Signed in as '+authUser.username+'.'+(remembered?' Your session will be remembered on this device.':' Keep this tab open; browser storage is unavailable.');saveProfile();await refreshOnlineClans();await refreshOnlineFriends();sync()
 }catch(error){authStatus=error.message}
 finally{authBusy=false;if(so&&pv=='auth')rdr()}
@@ -1075,13 +1078,14 @@ modal('Equipment shop','Preview weapons and movement gear. Owned items can be eq
 else if(pv=='auth'){
 h='<div class="notice-card"><b>Online account and profile sync</b><br>Account passwords are protected by the game server. Your profile syncs when you sign in. The game itself remains a local simulation; accounts do not synchronize matches.</div><p class="social-status" role="status">'+htmlText(authStatus)+'</p><div class="admin-custom-row"><label for="auth-api">Account API URL<input id="auth-api" class="text-field" type="url" value="'+htmlText(apiBase)+'" placeholder="http://127.0.0.1:3000/api"></label></div>';
 if(authUser){
-h+='<div class="notice-card"><b>Signed in as @'+htmlText(authUser.username)+'</b><br>Profile and progress are connected to the online account.</div><div class="segmented"><button type="button" data-t="clans">Manage clans</button><button type="button" data-t="account-signout">Sign out</button></div>'
+h+='<div class="notice-card"><b>Signed in as @'+htmlText(authUser.username)+'</b><br>Profile and progress are connected to the online account.</div><div class="segmented"><button type="button" data-t="account-recovery-code">Generate recovery code</button><button type="button" data-t="clans">Manage clans</button><button type="button" data-t="account-signout">Sign out</button></div>'
 }else{
-h+='<div class="segmented"><button type="button" data-t="auth-mode" data-mode="signin" aria-pressed="'+(authMode=='signin')+'">Sign in</button><button type="button" data-t="auth-mode" data-mode="signup" aria-pressed="'+(authMode=='signup')+'">Create account</button></div><div class="admin-custom-row"><label for="auth-username">Username<input id="auth-username" class="text-field" type="text" minlength="3" maxlength="24" autocomplete="username" required></label></div>';
+h+='<div class="segmented"><button type="button" data-t="auth-mode" data-mode="signin" aria-pressed="'+(authMode=='signin')+'">Sign in</button><button type="button" data-t="auth-mode" data-mode="signup" aria-pressed="'+(authMode=='signup')+'">Create account</button><button type="button" data-t="auth-mode" data-mode="recover" aria-pressed="'+(authMode=='recover')+'">Recover</button></div><div class="admin-custom-row"><label for="auth-username">Username<input id="auth-username" class="text-field" type="text" minlength="3" maxlength="24" autocomplete="username" required></label></div>';
 if(authMode=='signup')h+='<div class="admin-custom-row"><label for="auth-display">Player display name<input id="auth-display" class="text-field" type="text" maxlength="16" value="'+htmlText(P.handle)+'" autocomplete="nickname"></label></div>';
-h+='<div class="admin-custom-row"><label for="auth-password">Password<input id="auth-password" class="text-field" type="password" minlength="10" maxlength="128" autocomplete="'+(authMode=='signup'?'new-password':'current-password')+'" required></label></div>';
-if(authMode=='signup')h+='<div class="admin-custom-row"><label for="auth-confirm-password">Confirm password<input id="auth-confirm-password" class="text-field" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label></div>';
-h+='<button class="dialog-action" type="button" data-t="account-submit" '+(authBusy?'disabled':'')+'>'+(authBusy?'Please wait…':authMode=='signup'?'Create account':'Sign in')+'</button>'
+if(authMode=='recover')h+='<div class="admin-custom-row"><label for="auth-recovery-code">Recovery code<input id="auth-recovery-code" class="text-field" type="text" maxlength="32" autocomplete="one-time-code" required></label></div>';
+h+='<div class="admin-custom-row"><label for="auth-password">'+(authMode=='recover'?'New password':'Password')+'<input id="auth-password" class="text-field" type="password" minlength="10" maxlength="128" autocomplete="'+(authMode=='signin'?'current-password':'new-password')+'" required></label></div>';
+if(authMode=='signup'||authMode=='recover')h+='<div class="admin-custom-row"><label for="auth-confirm-password">Confirm password<input id="auth-confirm-password" class="text-field" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label></div>';
+h+='<button class="dialog-action" type="button" data-t="account-submit" '+(authBusy?'disabled':'')+'>'+(authBusy?'Please wait…':authMode=='signup'?'Create account':authMode=='recover'?'Reset password':'Sign in')+'</button>'
 }
 modal('Player Account','Sign in to sync your profile between devices.',h);
 }
@@ -1141,7 +1145,8 @@ if(t=='leaderboard'){panel('leaderboard');refreshLeaderboard();return}
 if(t=='leaderboard-refresh'){refreshLeaderboard();return}
 if(t=='auth'){panel('auth');return}
 if(t=='auth-mode'){authMode=b.dataset.mode=='signup'?'signup':'signin';rdr();return}
-if(t=='account-submit'){submitAccount(authMode,$('auth-username').value,$('auth-password').value,$('auth-display')?$('auth-display').value:P.handle,$('auth-api').value,$('auth-confirm-password')?$('auth-confirm-password').value:'');return}
+if(t=='account-submit'){submitAccount(authMode,$('auth-username').value,$('auth-password').value,$('auth-display')?$('auth-display').value:P.handle,$('auth-api').value,$('auth-confirm-password')?$('auth-confirm-password').value:'',$('auth-recovery-code')?$('auth-recovery-code').value:'');return}
+if(t=='account-recovery-code'){accountRequest('/recovery-code','POST',{}).then(result=>alert('SAVE THIS ACCOUNT RECOVERY CODE\\n\\n'+result.recoveryCode+'\\n\\nIt replaces any previous recovery code. Keep it private.')).catch(error=>{authStatus=error.message;if(so&&pv=='auth')rdr()});return}
 if(t=='account-signout'){signOutAccount();return}
 if(t=='clans'){clans();return}
 if(t=='clan-refresh'){refreshOnlineClans();return}
@@ -1194,7 +1199,7 @@ saveProfile();rdr()
 }
 const $=id=>document.getElementById(id);const bp=$('bp'),bm=$('bm'),be=$('be'),bn=$('bn'),ba=$('ba');
 $('bhome').onclick=leaveGame;bp.onclick=cyc;bm.onclick=mapBrowser;be.onclick=ed;bn.onclick=modePicker;$('bs').onclick=shop;$('bc').onclick=clans;$('ov').onclick=ev=>{if(ev.target===$('ov'))closePanel();else ovc(ev)};$('br').onclick=()=>{if(!gameActive){toast('Start or join a game before restarting.');return}reset();sync()};
-$('ov').addEventListener('keydown',ev=>{if(ev.key!='Enter')return;if(ev.target.id=='chat-endpoint'||ev.target.id=='chat-room'){ev.preventDefault();connectChat($('chat-endpoint').value,$('chat-room').value.trim(),false);rdr()}else if(ev.target.id=='youtube-url'){ev.preventDefault();loadYouTube(ev.target.value);rdr()}else if(ev.target.id=='join-endpoint'||ev.target.id=='join-room'){ev.preventDefault();const button=$('ov').querySelector('[data-t="online-connect"]');if(button)button.click()}else if(['auth-username','auth-password','auth-display','auth-confirm-password'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="account-submit"]');if(button)button.click()}else if(['clan-name','clan-tag'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="clan-create"]');if(button)button.click()}});
+$('ov').addEventListener('keydown',ev=>{if(ev.key!='Enter')return;if(ev.target.id=='chat-endpoint'||ev.target.id=='chat-room'){ev.preventDefault();connectChat($('chat-endpoint').value,$('chat-room').value.trim(),false);rdr()}else if(ev.target.id=='youtube-url'){ev.preventDefault();loadYouTube(ev.target.value);rdr()}else if(ev.target.id=='join-endpoint'||ev.target.id=='join-room'){ev.preventDefault();const button=$('ov').querySelector('[data-t="online-connect"]');if(button)button.click()}else if(['auth-username','auth-password','auth-display','auth-confirm-password','auth-recovery-code'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="account-submit"]');if(button)button.click()}else if(['clan-name','clan-tag'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="clan-create"]');if(button)button.click()}});
 ba.onclick=()=>panel('admin');
 $('invite-players').addEventListener('click',copyRoomInvite);
 $('chat-form').addEventListener('submit',ev=>{ev.preventDefault();sendChat()});
