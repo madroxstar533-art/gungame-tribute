@@ -188,38 +188,67 @@ function sendJson(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
+async function parseStoreFile(file) {
+  const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+  if (!saved || !Array.isArray(saved.accounts) || !Array.isArray(saved.clans)) {
+    throw new Error('Account data has an invalid structure.');
+  }
+  return saved;
+}
+
+function normalizeStore() {
+  for (const account of store.accounts) {
+    if (!Array.isArray(account.friends)) account.friends = [];
+    if (!Array.isArray(account.friendRequests)) account.friendRequests = [];
+    if (!Array.isArray(account.sessions)) account.sessions = [];
+    if (account.sessionHash && account.sessionExpires > Date.now() && !account.sessions.some((session) => session.hash === account.sessionHash)) {
+      account.sessions.push({ hash: account.sessionHash, expires: account.sessionExpires });
+    }
+  }
+  for (const clan of store.clans) {
+    if (typeof clan.inviteOnly !== 'boolean') clan.inviteOnly = false;
+    if (!Array.isArray(clan.invitedIds)) clan.invitedIds = [];
+    if (!clan.memberRanks || typeof clan.memberRanks !== 'object' || Array.isArray(clan.memberRanks)) clan.memberRanks = {};
+  }
+}
+
 async function loadStore() {
   try {
-    const raw = await fs.readFile(dataFile, 'utf8');
-    const saved = JSON.parse(raw);
-    if (!saved || !Array.isArray(saved.accounts) || !Array.isArray(saved.clans)) {
-      throw new Error('Account data has an invalid structure.');
-    }
-    store = saved;
-    for (const account of store.accounts) {
-      if (!Array.isArray(account.friends)) account.friends = [];
-      if (!Array.isArray(account.friendRequests)) account.friendRequests = [];
-      if (!Array.isArray(account.sessions)) account.sessions = [];
-      if (account.sessionHash && account.sessionExpires > Date.now() && !account.sessions.some((session) => session.hash === account.sessionHash)) {
-        account.sessions.push({ hash: account.sessionHash, expires: account.sessionExpires });
+    store = await parseStoreFile(dataFile);
+  } catch (primaryError) {
+    if (primaryError.code === 'ENOENT') {
+      try { store = await parseStoreFile(dataFile + '.bak'); }
+      catch (backupError) {
+        if (backupError.code === 'ENOENT') return;
+        throw new Error('Account data and its backup could not be read: ' + backupError.message);
+      }
+      console.error('Recovered account data from the last known-good backup.');
+      await fs.copyFile(dataFile + '.bak', dataFile);
+    } else {
+      try {
+        store = await parseStoreFile(dataFile + '.bak');
+        console.error('Main account data was invalid; recovered the last known-good backup.');
+        await fs.copyFile(dataFile + '.bak', dataFile);
+      } catch (backupError) {
+        throw new Error('Account data is damaged and backup recovery failed: ' + backupError.message);
       }
     }
-    for (const clan of store.clans) {
-      if (typeof clan.inviteOnly !== 'boolean') clan.inviteOnly = false;
-      if (!Array.isArray(clan.invitedIds)) clan.invitedIds = [];
-      if (!clan.memberRanks || typeof clan.memberRanks !== 'object' || Array.isArray(clan.memberRanks)) clan.memberRanks = {};
-    }
-  } catch (error) {
-    if (error.code === 'ENOENT') return;
-    throw error;
   }
+  normalizeStore();
 }
 
 function persistStore() {
   const write = pendingWrite.then(async () => {
     await fs.mkdir(path.dirname(dataFile), { recursive: true });
     const temporaryFile = `${dataFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    const backupTemporaryFile = `${dataFile}.bak.tmp`;
     await fs.writeFile(temporaryFile, JSON.stringify(store), { encoding: 'utf8', mode: 0o600 });
+    try {
+      await fs.copyFile(dataFile, backupTemporaryFile);
+      await fs.rename(backupTemporaryFile, dataFile + '.bak');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
     await fs.rename(temporaryFile, dataFile);
   });
   pendingWrite = write.catch((error) => {
@@ -381,10 +410,12 @@ async function handleApi(request, response, url) {
       dailyClanXpDate: ''
     };
     setAccountPassword(account, password);
+    const recoveryCode = crypto.randomBytes(8).toString('hex').toUpperCase();
+    account.recoveryCodeHash = tokenHash(recoveryCode);
     const token = createSession(account);
     store.accounts.push(account);
     await persistStore();
-    sendJson(response, 201, { token, user: accountSummary(account) });
+    sendJson(response, 201, { token, recoveryCode, user: accountSummary(account) });
     return;
   }
 
@@ -423,7 +454,34 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (request.method === 'POST' && url.pathname === '/api/recover') {
+    const body = await readJson(request);
+    const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+    const recoveryCode = typeof body.recoveryCode === 'string' ? body.recoveryCode.trim().toUpperCase() : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+    const account = store.accounts.find((entry) => entry.username === username);
+    const supplied = Buffer.from(tokenHash(recoveryCode || 'invalid-recovery-code'), 'hex');
+    const expected = account && account.recoveryCodeHash ? Buffer.from(account.recoveryCodeHash, 'hex') : Buffer.alloc(32, 0);
+    if (!account || !account.recoveryCodeHash || !crypto.timingSafeEqual(supplied, expected)) {
+      throw new ApiError(401, 'Username or recovery code is incorrect.');
+    }
+    if (newPassword.length < 10 || newPassword.length > 128) throw new ApiError(400, 'New password must be 10–128 characters.');
+    setAccountPassword(account, newPassword);
+    account.recoveryCodeHash = '';
+    const token = createSession(account);
+    await persistStore();
+    sendJson(response, 200, { token, user: accountSummary(account) });
+    return;
+  }
+
   const account = findAccount(request);
+  if (request.method === 'POST' && url.pathname === '/api/recovery-code') {
+    const recoveryCode = crypto.randomBytes(8).toString('hex').toUpperCase();
+    account.recoveryCodeHash = tokenHash(recoveryCode);
+    await persistStore();
+    sendJson(response, 200, { recoveryCode });
+    return;
+  }
   if (request.method === 'GET' && url.pathname === '/api/me') {
     sendJson(response, 200, { user: accountSummary(account) });
     return;
@@ -698,6 +756,8 @@ server.on('upgrade', (request, socket, head) => {
 });
 
 sockets.on('connection', (socket) => {
+  socket.isAlive = true;
+  socket.on('pong', () => { socket.isAlive = true; });
   socket.on('message', (data) => {
     let message;
     try {
@@ -1023,6 +1083,18 @@ sockets.on('connection', (socket) => {
     console.error('Chat socket error:', error.message);
   });
 });
+
+const heartbeatTimer = setInterval(() => {
+  for (const socket of sockets.clients) {
+    if (socket.isAlive === false) {
+      socket.terminate();
+      continue;
+    }
+    socket.isAlive = false;
+    if (socket.readyState === WebSocket.OPEN) socket.ping();
+  }
+}, 30_000);
+heartbeatTimer.unref();
 
 server.on('error', (error) => {
   console.error('Chat server error:', error.message);
