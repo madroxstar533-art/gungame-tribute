@@ -1144,7 +1144,7 @@ if(t=='friends'){friends();return}
 if(t=='leaderboard'){panel('leaderboard');refreshLeaderboard();return}
 if(t=='leaderboard-refresh'){refreshLeaderboard();return}
 if(t=='auth'){panel('auth');return}
-if(t=='auth-mode'){authMode=b.dataset.mode=='signup'?'signup':'signin';rdr();return}
+if(t=='auth-mode'){authMode=['signup','recover'].includes(b.dataset.mode)?b.dataset.mode:'signin';rdr();return}
 if(t=='account-submit'){submitAccount(authMode,$('auth-username').value,$('auth-password').value,$('auth-display')?$('auth-display').value:P.handle,$('auth-api').value,$('auth-confirm-password')?$('auth-confirm-password').value:'',$('auth-recovery-code')?$('auth-recovery-code').value:'');return}
 if(t=='account-recovery-code'){accountRequest('/recovery-code','POST',{}).then(result=>alert('SAVE THIS ACCOUNT RECOVERY CODE\\n\\n'+result.recoveryCode+'\\n\\nIt replaces any previous recovery code. Keep it private.')).catch(error=>{authStatus=error.message;if(so&&pv=='auth')rdr()});return}
 if(t=='account-signout'){signOutAccount();return}
