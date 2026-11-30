@@ -150,7 +150,7 @@ const C=document.getElementById('c'),X=C.getContext('2d'),T=32,W=30,H=17;C.width
 const key=(x,y)=>y+','+x;
 const getTile=(x,y)=>map.has(key(x,y))?map.get(key(x,y)):0;
 const setTile=(x,y,t)=>{if(t)map.set(key(x,y),t);else map.delete(key(x,y));if(t&&hp)hp.set(key(x,y),hp.get(key(x,y))||3);else hp.delete(key(x,y))};
-let cameraX=0,cameraY=0,floorMinX=-30,floorMaxX=59;
+let cameraX=0,cameraY=0,floorMinX=-30,floorMaxX=59,gameActive=false;
 const NAMES=['Blank','CTF Valley','CTF Facing Castles','UFO','CTF Cavern','CTF Turbine','LargeOpen'],PV=['off','ffa','teams'],MODES=['Sandbox','Deathmatch','Team Deathmatch','Capture the Flag','Survival','Tutorial'];
 const BLOCKS=[
 ['Ground block',1,'Physical'],['Crate',2,'Physical'],['Red gate',3,'Physical'],['Blue gate',4,'Physical'],['Platform',5,'Physical'],
@@ -308,7 +308,7 @@ return true
 }
 if(message.type=='error'&&networkJoinPending){networkJoinPending=false;multiplayer=false;hostGame=false;networkWait='Could not join the match.';chatStatus=message.message||networkWait;clearRemotePlayers();sync();if(so&&pv=='join')rdr();return true}
 if(message.type=='game-joined'){
-networkId=message.playerId||networkId;networkTeam=message.team||0;networkHost=!!message.isHost;networkReady=true;networkJoinPending=false;P.team=networkTeam;clearRemotePlayers();
+networkId=message.playerId||networkId;networkTeam=message.team||0;networkHost=!!message.isHost;networkReady=true;networkJoinPending=false;gameActive=true;P.team=networkTeam;clearRemotePlayers();
 if(hostGame){networkWait='Creating match in '+chatRoom+'...';networkHost=true;sendNetworkMessage({type:'match-start',map:mi,mode,pvp})}
 else if(message.match)applyMatchConfig(message.match);
 else if(message.isHost){hostGame=true;networkHost=true;setMode(0);networkWait='Starting a Sandbox match in '+chatRoom;sendNetworkMessage({type:'match-start',map:mi,mode,pvp});toast('Room was empty; starting Sandbox as host.')}
@@ -736,25 +736,25 @@ const MODE_INFO=[
 {symbol:'?',color:'#e4ae4f',description:'A low-pressure practice mode with opponents that do not fight back.'}
 ];
 const MAP_INFO=['Open editable starting area.','A balanced valley with separated team gates.','Two defended forts facing across the arena.','A floating central island with side platforms.','An enclosed cavern with layered routes.','A central divider with raised crossing platforms.','A wide, open set of platforms for free building.'];
-function sync(){bp.textContent='PvP: '+PV[pvp];bm.textContent='Maps ▾ · '+NAMES[mi];be.textContent=(edit?'Edit on':'Edit')+' ▾';bn.textContent='Modes ▾ · '+MODES[mode];ba.hidden=!hostGame;$('controls-help').hidden=mode!==5;$('lobby-chat').hidden=!multiplayer;$('invite-players').hidden=!networkReady}
+function sync(){bp.textContent='PvP: '+PV[pvp];bm.textContent='Maps ▾ · '+NAMES[mi];be.textContent=(edit?'Edit on':'Edit')+' ▾';bn.textContent='Modes ▾ · '+MODES[mode];ba.hidden=!hostGame;for(const id of ['bp','bm','be','bn','bs','bc','br'])$(id).disabled=!gameActive;$('controls-help').hidden=!gameActive||mode!==5;$('lobby-chat').hidden=!multiplayer;$('invite-players').hidden=!networkReady}
 const cyc=()=>{if(mode)return toast('PvP is set by the mode');if(multiplayer&&!hostGame)return toast('Only the host can change PvP settings');pvp=(pvp+1)%3;assign();if(!multiplayer)ents.forEach(spawn);caps=[0,0];resetFlags();if(multiplayer)sendNetworkMessage({type:'match-settings',pvp});sync()};
-const closePanel=()=>{if(pv=='auth'){showPanel('main');return}so=false;$('ov').hidden=true};
+const closePanel=()=>{if(pv=='main')return;if(!gameActive){showPanel('main');return}so=false;$('ov').hidden=true};
 function showPanel(v){so=true;pv=v;$('ov').hidden=false;rdr();const close=$('ov').querySelector('[data-t="close"]');if(close)close.focus()}
 function panel(v){if(so&&pv==v){closePanel();return}showPanel(v)}
 function leaveOnlineMatch(){
 if(networkReady)sendNetworkMessage({type:'game-leave'});
 multiplayer=false;networkReady=false;networkHost=false;networkId='';networkTeam=0;networkJoinPending=false;networkWait='Offline';hostGame=false;clearRemotePlayers();sync()
 }
-function leaveGame(){creatingGame=false;leaveOnlineMatch();disconnectChat();noclip=false;noclipOrigin=null;mode=0;edit=false;reset();sync();showPanel('main');toast('You left the game.')}
+function leaveGame(){gameActive=false;creatingGame=false;leaveOnlineMatch();disconnectChat();noclip=false;noclipOrigin=null;mode=0;edit=false;reset();sync();showPanel('main');toast('You left the game.')}
 const mainMenu=leaveGame;
-const shop=()=>panel('shop'),clans=()=>{panel('clans');refreshOnlineClans()},friends=()=>{panel('friends');refreshOnlineFriends()},mapBrowser=()=>panel('maps'),blockPalette=()=>panel('edit'),modePicker=()=>panel('modes');
+const shop=()=>panel('shop'),clans=()=>{panel('clans');refreshOnlineClans()},friends=()=>{panel('friends');refreshOnlineFriends()},mapBrowser=()=>panel('maps'),blockPalette=()=>panel('edit'),modePicker=()=>{if(!creatingGame){toast('Choose Start / Create Game first.');return}panel('modes')};
 const ed=()=>{if(mode)toast('Editing is only in Sandbox');else blockPalette()};
 function toggleEdit(){if(mode){toast('Editing is only in Sandbox');return}edit=!edit;sync();if(so&&pv=='edit')rdr()}
 const nmode=()=>setMode((mode+1)%6);
-function setMode(m){mode=m;pvp=[2,1,2,2,1,1][m];edit=false;tl=360;overtime=false;ctfWinner='';reset();P.wp=m==5?20:P.own[0];sync();toast(MODES[m])}
-function startTutorial(){creatingGame=false;leaveOnlineMatch();disconnectChat();noclip=false;noclipOrigin=null;setMode(5)}
-function startLocalGame(m){creatingGame=false;leaveOnlineMatch();disconnectChat();setMode(m)}
-function startHostedGame(m){hostGame=true;multiplayer=true;networkWait='Connecting to room '+chatRoom+'...';weather='clear';playerWalkSpeed=190;infiniteHealth=false;infiniteJetFuel=false;oneHitKills=false;noclip=false;noclipOrigin=null;adminOutput='Host controls are ready. Choose an option.';clearRemotePlayers();setMode(m);connectChat(chatEndpoint,chatRoom,true)}
+function setMode(m){gameActive=true;mode=m;pvp=[2,1,2,2,1,1][m];edit=false;tl=360;overtime=false;ctfWinner='';reset();P.wp=m==5?20:P.own[0];sync();toast(MODES[m])}
+function startTutorial(){gameActive=true;creatingGame=false;leaveOnlineMatch();disconnectChat();noclip=false;noclipOrigin=null;setMode(5)}
+function startLocalGame(m){toast('Offline bot matches are disabled. Choose Create Game, Join Game, or Tutorial.')}
+function startHostedGame(m){gameActive=true;hostGame=true;multiplayer=true;networkWait='Connecting to room '+chatRoom+'...';weather='clear';playerWalkSpeed=190;infiniteHealth=false;infiniteJetFuel=false;oneHitKills=false;noclip=false;noclipOrigin=null;adminOutput='Host controls are ready. Choose an option.';clearRemotePlayers();setMode(m);connectChat(chatEndpoint,chatRoom,true)}
 function joinOnlineMatch(endpoint,room,autoJoin){hostGame=false;networkWait='Connecting to room '+room+'...';connectChat(endpoint,room,autoJoin===true);if(so&&pv=='join')rdr()}
 function enterOnlineMatch(){
 if(!chatSocket||chatSocket.readyState!==WebSocket.OPEN||!networkId){chatStatus='Connect to the room before joining the match.';if(so&&pv=='join')rdr();return}
@@ -1008,7 +1008,7 @@ h+='<div class="section-heading">Harmless visual pranks <span class="section-not
 modal('Host Admin','Control the local game you created.',h);
 }
 else if(pv=='join'){
-h='<div class="notice-card"><b>Join an online room</b><br>Connect to the host server first, then press <b>Join Match</b> when you are ready. Connecting to chat alone never puts you in a game.</div><p class="social-status" role="status">'+htmlText(chatStatus+(networkWait!='Offline'?' · '+networkWait:''))+'</p><div class="admin-custom-row"><label for="join-endpoint">WebSocket server URL<input id="join-endpoint" class="text-field" type="url" value="'+htmlText(chatEndpoint)+'" placeholder="ws://127.0.0.1:3000/chat"></label></div><div class="admin-custom-row"><label for="join-room">Room name<input id="join-room" class="text-field" type="text" maxlength="32" value="'+htmlText(chatRoom)+'" placeholder="lobby"></label><button class="dialog-action" type="button" data-t="online-connect">Connect to room</button><button class="dialog-action" type="button" data-t="online-enter" '+(!chatSocket||chatSocket.readyState!==WebSocket.OPEN||networkReady||networkJoinPending?'disabled':'')+'>Join Match</button></div><div class="section-heading">Public lobbies <span class="section-note">Active matches on this server</span><button class="dialog-action" type="button" data-t="lobby-refresh">Refresh</button></div><div class="card-grid">'+(availableLobbies.length?availableLobbies.map(l=>'<article class="choice-card"><div class="choice-title">'+htmlText(l.room)+'<span class="card-status">'+l.players+' players</span></div><p class="choice-description">Host: '+htmlText(l.host||'Player')+' · '+htmlText(l.mode||'Match')+' · '+htmlText(l.map||'Arena')+'</p><button class="dialog-action" type="button" data-t="lobby-join" data-room="'+htmlText(l.room)+'">Join this game</button></article>').join(''):'<div class="empty-state">No active public matches yet. Create a game or refresh in a moment.</div>')+'</div><div class="section-heading">Play offline</div><button class="choice-card" type="button" data-t="start-local"><div class="mode-art" style="--accent:#37bf91"><span class="mode-symbol">▶</span></div><div class="choice-title">Start local game</div><p class="choice-description">Launch a Sandbox match with local training bots.</p><span class="card-status">Play offline</span></button>';
+h='<div class="notice-card"><b>Join an online room</b><br>Connect to the host server first, then press <b>Join Match</b> when you are ready. Connecting to chat alone never puts you in a game.</div><p class="social-status" role="status">'+htmlText(chatStatus+(networkWait!='Offline'?' · '+networkWait:''))+'</p><div class="admin-custom-row"><label for="join-endpoint">WebSocket server URL<input id="join-endpoint" class="text-field" type="url" value="'+htmlText(chatEndpoint)+'" placeholder="ws://127.0.0.1:3000/chat"></label></div><div class="admin-custom-row"><label for="join-room">Room name<input id="join-room" class="text-field" type="text" maxlength="32" value="'+htmlText(chatRoom)+'" placeholder="lobby"></label><button class="dialog-action" type="button" data-t="online-connect">Connect to room</button><button class="dialog-action" type="button" data-t="online-enter" '+(!chatSocket||chatSocket.readyState!==WebSocket.OPEN||networkReady||networkJoinPending?'disabled':'')+'>Join Match</button></div><div class="section-heading">Public lobbies <span class="section-note">Active matches on this server</span><button class="dialog-action" type="button" data-t="lobby-refresh">Refresh</button></div><div class="card-grid">'+(availableLobbies.length?availableLobbies.map(l=>'<article class="choice-card"><div class="choice-title">'+htmlText(l.room)+'<span class="card-status">'+l.players+' players</span></div><p class="choice-description">Host: '+htmlText(l.host||'Player')+' · '+htmlText(l.mode||'Match')+' · '+htmlText(l.map||'Arena')+'</p><button class="dialog-action" type="button" data-t="lobby-join" data-room="'+htmlText(l.room)+'">Join this game</button></article>').join(''):'<div class="empty-state">No active public matches yet. Create a game or refresh in a moment.</div>')+'</div><div class="notice-card">To play, join an active room or connect to a room. You can also create your own game from the main menu.</div>';
 modal('Join Game','Browse public matches and join with one click, or connect to a room manually.',h);
 if(!chatSocket||chatSocket.readyState==WebSocket.CLOSED)connectChat(chatEndpoint,chatRoom,false);
 }
@@ -1115,7 +1115,7 @@ if(t=='close'){closePanel();return}
 if(t=='main'){mainMenu();return}
 if(t=='tutorial'){startTutorial();closePanel();return}
 if(t=='start'){creatingGame=true;panel('modes');return}
-if(t=='start-local'){creatingGame=false;startLocalGame(0);closePanel();return}
+if(t=='start-local'){toast('Offline bot matches are disabled. Choose Create Game, Join Game, or Tutorial.');return}
 if(t=='admin-action'){applyAdminAction(b.dataset.action,b.dataset.value);rdr();return}
 if(t=='chat-connect'){connectChat($('chat-endpoint').value,$('chat-room').value.trim());rdr();return}
 if(t=='chat-disconnect'){disconnectChat();rdr();return}
@@ -1162,7 +1162,7 @@ if(t=='save-name'){
 const input=$('player-name'),name=input.value.trim().slice(0,16);if(!name){toast('Enter a player name first');input.focus();return}
 P.handle=name;P.name=(P.clanTag?'['+P.clanTag+'] ':'')+P.handle;if(saveProfile())toast('Player identity saved locally');sync();rdr();return
 }
-if(t=='mode'){if(creatingGame&&i==3){toast('Capture the Flag is currently offline only.');return}if(creatingGame){creatingGame=false;startHostedGame(i)}else if(i==5)startTutorial();else setMode(i);closePanel();return}
+if(t=='mode'){if(!creatingGame){toast('Start a match only through Create Game, Join Game, or Tutorial.');return}if(i==3){toast('Capture the Flag is currently offline only.');return}if(i==5){toast('Use Tutorial from the main menu to start the tutorial.');return}creatingGame=false;startHostedGame(i);closePanel();return}
 if(t=='map'){if(multiplayer){if(!hostGame){toast('Only the host can change the online map.');return}if(!networkReady||!sendNetworkMessage({type:'map-change',map:i})){toast('Map change could not be sent to the room.');return}closePanel();return}mi=i;reset();sync();closePanel();toast(NAMES[i]+' loaded');return}
 if(t=='map-filter'){mapFilter=['Featured','My Levels','Favourites','All'][i];rdr();return}
 if(t=='maps'){mapBrowser();return}
@@ -1182,7 +1182,7 @@ saveProfile();rdr()
 }
 }
 const $=id=>document.getElementById(id);const bp=$('bp'),bm=$('bm'),be=$('be'),bn=$('bn'),ba=$('ba');
-$('bhome').onclick=leaveGame;bp.onclick=cyc;bm.onclick=mapBrowser;be.onclick=ed;bn.onclick=modePicker;$('bs').onclick=shop;$('bc').onclick=clans;$('ov').onclick=ev=>{if(ev.target===$('ov'))closePanel();else ovc(ev)};$('br').onclick=()=>{reset();sync()};
+$('bhome').onclick=leaveGame;bp.onclick=cyc;bm.onclick=mapBrowser;be.onclick=ed;bn.onclick=modePicker;$('bs').onclick=shop;$('bc').onclick=clans;$('ov').onclick=ev=>{if(ev.target===$('ov'))closePanel();else ovc(ev)};$('br').onclick=()=>{if(!gameActive){toast('Start or join a game before restarting.');return}reset();sync()};
 $('ov').addEventListener('keydown',ev=>{if(ev.key!='Enter')return;if(ev.target.id=='chat-endpoint'||ev.target.id=='chat-room'){ev.preventDefault();connectChat($('chat-endpoint').value,$('chat-room').value.trim(),false);rdr()}else if(ev.target.id=='youtube-url'){ev.preventDefault();loadYouTube(ev.target.value);rdr()}else if(ev.target.id=='join-endpoint'||ev.target.id=='join-room'){ev.preventDefault();const button=$('ov').querySelector('[data-t="online-connect"]');if(button)button.click()}else if(['auth-username','auth-password','auth-display'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="account-submit"]');if(button)button.click()}else if(['clan-name','clan-tag'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="clan-create"]');if(button)button.click()}});
 ba.onclick=()=>panel('admin');
 $('invite-players').addEventListener('click',copyRoomInvite);
@@ -1194,7 +1194,7 @@ if(k=='tab'&&!so&&!ev.target.matches('input,textarea,select,[contenteditable="tr
 if(k=='escape'){if(so)closePanel();return}
 if(ev.target.matches('input,textarea,select,[contenteditable="true"]'))return;
 if(k=='f1'){if(so)closePanel();return}
-if(k=='f2'){startTutorial();closePanel();return}
+if(k=='f2'){startTutorial();if(so&&pv!='main')closePanel();return}
 if(k=='o'){modePicker();return}
 if(k=='g'){panel('join');return}
 if(k=='h'&&hostGame){panel('admin');return}
@@ -1208,7 +1208,7 @@ if(k=='c'){clans();return}
 if(k=='i'){panel('auth');return}
 if(k=='m'){mapBrowser();return}
 if(k=='f'){blockPalette();return}
-if(so)return;
+if(so||!gameActive)return;
 keys[k]=1;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))ev.preventDefault();
 if(k=='e')toggleEdit();else if(k=='p')cyc();else if(k=='n')nmode();else if(k=='t'&&edit){const x=Math.floor(mx/T),y=Math.floor(my/T);const text=prompt('Sign text','Welcome!');if(text){toast('Sign placed: '+text);setTile(x,y,17)}}
 else if(k=='r'){reset();sync()}
