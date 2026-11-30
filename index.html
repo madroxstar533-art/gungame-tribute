@@ -563,12 +563,12 @@ else if(b.id==15){const g=X.createLinearGradient(-L,0,0,0);g.addColorStop(0,'rgb
 else if(b.w.pi||b.id==6){X.fillStyle=b.id==6?'#ff8b38':b.w.c;X.shadowColor=b.w.c;X.shadowBlur=10;X.beginPath();X.arc(0,0,b.id==6?3:4,0,Math.PI*2);X.fill();X.shadowBlur=0;X.strokeStyle='rgba(255,255,255,.68)';X.lineWidth=1;X.beginPath();X.moveTo(-12,0);X.lineTo(-4,0);X.stroke()}
 else{const g=X.createLinearGradient(-L,0,0,0);g.addColorStop(0,'rgba(255,255,200,0)');g.addColorStop(1,WEAPON_FX[b.id]);X.fillStyle=g;X.fillRect(-L,-1,L,2);X.fillStyle='#fff';X.fillRect(-1,-1,2,2)}
 X.restore()}}
-function effects(){for(const f of fx){const k=1-f.t/.3,r=f.r*(.5+k*.9),g=X.createRadialGradient(f.x,f.y,2,f.x,f.y,r);g.addColorStop(0,'rgba(255,240,180,'+(1-k)+')');g.addColorStop(.5,'rgba(255,120,30,'+.8*(1-k)+')');g.addColorStop(1,'rgba(80,30,10,0)');X.fillStyle=g;X.beginPath();X.arc(f.x,f.y,r,0,7);X.fill()}
-for(const p of pt){X.globalAlpha=Math.max(0,p.t/p.m);X.fillStyle=p.c;X.beginPath();X.arc(p.x,p.y,p.r*(p.g<0?1+(1-p.t/p.m)*3:1),0,7);X.fill()}X.globalAlpha=1}
+function effects(){for(const f of fx){const k=1-f.t/.3,r=f.r*(.5+k*.9);X.globalAlpha=Math.max(0,1-k);if(!drawAtlasSprite(X,'effects_misc/explosion.png',f.x-r,f.y-r,r*2,r*2)){const g=X.createRadialGradient(f.x,f.y,2,f.x,f.y,r);g.addColorStop(0,'rgba(255,240,180,'+(1-k)+')');g.addColorStop(.5,'rgba(255,120,30,'+.8*(1-k)+')');g.addColorStop(1,'rgba(80,30,10,0)');X.fillStyle=g;X.beginPath();X.arc(f.x,f.y,r,0,7);X.fill()}}
+for(const p of pt){X.globalAlpha=Math.max(0,p.t/p.m);if(!drawAtlasSprite(X,p.g<0?'effects_misc/spark_gold_01.png':'effects_misc/spark_white_01.png',p.x-p.r,p.y-p.r,p.r*2.5,p.r*2.5)){X.fillStyle=p.c;X.beginPath();X.arc(p.x,p.y,p.r*(p.g<0?1+(1-p.t/p.m)*3:1),0,7);X.fill()}}X.globalAlpha=1}
 function vig(){const g=X.createRadialGradient(C.width/2,C.height/2,C.height*.45,C.width/2,C.height/2,C.width*.65);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.4)');X.fillStyle=g;X.fillRect(0,0,C.width,C.height)}
 function draw(){tm=performance.now()/1000;sky();weatherFx();
 X.save();X.translate(-cameraX,-cameraY);tiles();naturalDetails();
-if(!egg.f){X.fillStyle='#f5c518';X.font='26px sans-serif';X.fillText('\u2605',egg.x+2,egg.y+26)}
+if(!egg.f){if(!drawAtlasSprite(X,'powerups/star.png',egg.x-2,egg.y,30,30)){X.fillStyle='#f5c518';X.font='26px sans-serif';X.fillText('\u2605',egg.x+2,egg.y+26)}}
 for(const f of mode==3?flags:[]){X.fillStyle='#555';X.fillRect(f.x+6,f.y,3,T);X.fillStyle=f.t==1?'#d9473d':'#3d6bd9';X.fillRect(f.x+9,f.y,18,12)}
 for(const e of ents){if(e.dead)continue;
 const cx=e.x+e.w/2;soldier(e);
