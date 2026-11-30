@@ -738,7 +738,7 @@ const MODE_INFO=[
 const MAP_INFO=['Open editable starting area.','A balanced valley with separated team gates.','Two defended forts facing across the arena.','A floating central island with side platforms.','An enclosed cavern with layered routes.','A central divider with raised crossing platforms.','A wide, open set of platforms for free building.'];
 function sync(){bp.textContent='PvP: '+PV[pvp];bm.textContent='Maps ▾ · '+NAMES[mi];be.textContent=(edit?'Edit on':'Edit')+' ▾';bn.textContent='Modes ▾ · '+MODES[mode];ba.hidden=!hostGame;$('controls-help').hidden=mode!==5;$('lobby-chat').hidden=!multiplayer;$('invite-players').hidden=!networkReady}
 const cyc=()=>{if(mode)return toast('PvP is set by the mode');if(multiplayer&&!hostGame)return toast('Only the host can change PvP settings');pvp=(pvp+1)%3;assign();if(!multiplayer)ents.forEach(spawn);caps=[0,0];resetFlags();if(multiplayer)sendNetworkMessage({type:'match-settings',pvp});sync()};
-const closePanel=()=>{so=false;$('ov').hidden=true};
+const closePanel=()=>{if(pv=='auth'){showPanel('main');return}so=false;$('ov').hidden=true};
 function showPanel(v){so=true;pv=v;$('ov').hidden=false;rdr();const close=$('ov').querySelector('[data-t="close"]');if(close)close.focus()}
 function panel(v){if(so&&pv==v){closePanel();return}showPanel(v)}
 function leaveOnlineMatch(){
