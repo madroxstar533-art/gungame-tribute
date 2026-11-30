@@ -136,15 +136,36 @@ function leaveGame(socket) {
   if (!socket.gameJoined) return;
   const { room, playerId } = socket;
   const state = gameRooms.get(room);
-  if (state && state.match && state.match.ranked && state.rankedCounted && !state.rankedCounted.has(socket.accountId || socket.playerId)) {
-    state.rankedCounted.add(socket.accountId || socket.playerId);
-    const account = store.accounts.find((entry) => entry.id === socket.accountId);
-    if (account) {
+  if (state && state.match && state.match.ranked && !state.match.rankedFinished) {
+    const opponent = [...sockets.clients].find((client) => client !== socket && client.joined && client.gameJoined && client.room === room);
+    state.match.rankedFinished = true;
+    const participants = opponent ? [socket, opponent] : [socket];
+    for (const participant of participants) {
+      const account = store.accounts.find((entry) => entry.id === participant.accountId);
+      if (!account || (state.rankedCounted && state.rankedCounted.has(account.id))) continue;
       const current = rankedProfile(account);
-      account.ranked = { rating: current.rating, matches: current.matches + 1, wins: current.wins, losses: current.losses, kills: current.kills, deaths: current.deaths };
-      send(socket, { type: 'ranked-update', ranked: rankedProfile(account) });
-      persistStore().catch((error) => console.error('Could not save ranked match result:', error));
+      const forfeited = participant === socket;
+      account.ranked = {
+        rating: Math.max(0, Math.min(100000, current.rating + (opponent ? (forfeited ? -25 : 50) : 0))),
+        matches: current.matches + 1,
+        wins: current.wins + (opponent && !forfeited ? 1 : 0),
+        losses: current.losses + (opponent && forfeited ? 1 : 0),
+        kills: current.kills,
+        deaths: current.deaths
+      };
+      if (state.rankedCounted) state.rankedCounted.add(account.id);
+      send(participant, { type: 'ranked-update', ranked: rankedProfile(account) });
     }
+    if (opponent) {
+      const winner = store.accounts.find((entry) => entry.id === opponent.accountId);
+      broadcastGame(room, {
+        type: 'ranked-match-result',
+        winner: winner ? winner.username : opponent.name,
+        draw: false,
+        forfeit: true
+      });
+    }
+    persistStore().catch((error) => console.error('Could not save ranked forfeit result:', error));
   }
   socket.gameJoined = false;
   socket.gameHost = false;
