@@ -32,7 +32,7 @@ async function startServer(dataFile) {
     }, 10000);
     const onData = (chunk) => {
       output += chunk.toString();
-      const match = output.match(/listening on http:\/\/127\\.0\\.0\\.1:(\\d+)/);
+      const match = output.match(/listening on http:\/\/127\.0\.0\.1:(\d+)/);
       if (match && !settled) {
         settled = true;
         clearTimeout(timer);
@@ -121,7 +121,7 @@ test('server health, account auth, WebSocket auth, and account persistence', asy
   });
   assert.equal(response.status, 201);
   const created = await response.json();
-  assert.match(created.token, /^[\\w-]{30,100}$/);
+  assert.match(created.token, /^[\w-]{30,100}$/);
   assert.match(created.recoveryCode, /^[A-F0-9]{16}$/);
 
   response = await fetch('http://127.0.0.1:' + instance.port + '/api/me', {
