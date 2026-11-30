@@ -400,6 +400,18 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/leaderboard') {
+    const players = store.accounts.map((entry) => ({
+      username: entry.username,
+      level: entry.profile && Number.isSafeInteger(entry.profile.lv) ? entry.profile.lv : 1,
+      kills: entry.profile && Number.isSafeInteger(entry.profile.kills) ? entry.profile.kills : 0,
+      deaths: entry.profile && Number.isSafeInteger(entry.profile.deaths) ? entry.profile.deaths : 0
+    })).sort((a, b) => (b.kills * 100 + b.level * 25) - (a.kills * 100 + a.level * 25) || b.level - a.level || a.username.localeCompare(b.username))
+      .slice(0, 50).map((player, index) => ({ rank: index + 1, ...player, points: player.kills * 100 + player.level * 25 }));
+    sendJson(response, 200, { players });
+    return;
+  }
+
   const account = findAccount(request);
   if (request.method === 'GET' && url.pathname === '/api/me') {
     sendJson(response, 200, { user: accountSummary(account) });
