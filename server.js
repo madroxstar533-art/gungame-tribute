@@ -312,7 +312,7 @@ function createSession(account) {
   const now = Date.now();
   if (!Array.isArray(account.sessions)) account.sessions = [];
   account.sessions = account.sessions.filter((session) => session && session.expires > now).slice(-19);
-  account.sessions.push({ hash: tokenHash(token), expires: now + 30 * 24 * 60 * 60 * 1000 });
+  account.sessions.push({ hash: tokenHash(token), expires: now + 365 * 24 * 60 * 60 * 1000 });
   return token;
 }
 
