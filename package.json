@@ -5,7 +5,9 @@
   "description": "Gungame Tribute: game page, accounts API and multiplayer WebSocket server",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node scripts/check.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18"
