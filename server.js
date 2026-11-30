@@ -514,7 +514,10 @@ async function handleApi(request, response, url) {
     if (!/^[\p{L}\p{N} _-]{3,32}$/u.test(name)) throw new ApiError(400, 'Clan name must be 3–32 letters, numbers, spaces, underscores, or hyphens.');
     if (!/^[A-Z0-9]{2,6}$/.test(tag)) throw new ApiError(400, 'Clan tag must be 2–6 letters or numbers.');
     if (body.inviteOnly !== undefined && typeof body.inviteOnly !== 'boolean') throw new ApiError(400, 'Choose whether the clan is open or invite-only.');
-    if (account.clanId) throw new ApiError(409, 'Leave your current clan before creating another.');
+    const existingClan = store.clans.find((clan) => clan.id === account.clanId);
+    if (account.clanId && !existingClan) account.clanId = null;
+    else if (existingClan && !existingClan.memberIds.includes(account.id)) existingClan.memberIds.push(account.id);
+    if (account.clanId) throw new ApiError(409, 'You are already in a clan. Leave that clan from Clan Center before creating another.');
     if (store.clans.some((clan) => clan.tag === tag || clan.name.toLowerCase() === name.toLowerCase())) {
       throw new ApiError(409, 'A clan with that name or tag already exists.');
     }
@@ -750,6 +753,7 @@ sockets.on('connection', (socket) => {
       socket.team = state.match && state.match.pvp === 2 ? (state.nextTeam++ % 2) + 1 : 0;
       socket.health = 100;
       socket.dead = false;
+      socket.infiniteHealth = !!(state.match && state.match.infiniteHealth);
       const players = [...sockets.clients]
         .filter((client) => client !== socket && client.joined && client.gameJoined && client.room === socket.room && client.playerState)
         .map((client) => ({ ...client.playerState, hp: client.health, dead: client.dead }));
@@ -788,7 +792,7 @@ sockets.on('connection', (socket) => {
         send(socket, { type: 'error', message: 'Only the room host can start a new match.' });
         return;
       }
-      state.match = { map, mode, pvp };
+      state.match = { map, mode, pvp, infiniteHealth: false };
       state.hostId = socket.playerId;
       state.tiles.clear();
       socket.gameHost = true;
@@ -834,11 +838,15 @@ sockets.on('connection', (socket) => {
         send(socket, { type: 'error', message: 'Only the room host can change this health setting.' });
         return;
       }
-      socket.infiniteHealth = message.enabled;
-      socket.health = 100;
-      socket.dead = false;
-      socket.deadAt = 0;
-      send(socket, { type: 'admin-health', enabled: socket.infiniteHealth, hp: socket.health });
+      state.match.infiniteHealth = message.enabled;
+      for (const client of sockets.clients) {
+        if (!client.joined || !client.gameJoined || client.room !== socket.room) continue;
+        client.infiniteHealth = message.enabled;
+        client.health = 100;
+        client.dead = false;
+        client.deadAt = 0;
+        send(client, { type: 'admin-health', enabled: client.infiniteHealth, hp: client.health });
+      }
       return;
     }
 
