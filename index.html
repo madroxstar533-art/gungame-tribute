@@ -943,7 +943,7 @@ modal('Chat + YouTube','The lobby chat stays pinned below the match. Configure i
 }
 else if(pv=='leaderboard'){
 h='<div class="notice-card"><b>Global player leaderboard</b><br>Players are ranked by leaderboard points: 100 per saved kill plus 25 per level. Sign in and play to build your profile.</div><p class="social-status" role="status">'+htmlText(leaderboardStatus)+'</p><div class="section-heading">Top 50 players <button class="dialog-action" type="button" data-t="leaderboard-refresh">Refresh</button></div>';
-if(leaderboardPlayers.length)h+='<div class="leaderboard-list">'+leaderboardPlayers.map(player=>'<div class="friend-row"><span class="friend-avatar">#'+player.rank+'</span><span><b>'+htmlText(player.username)+'</b><small>Lv '+player.level+' · '+player.kills+' kills · '+player.deaths+' deaths</small></span><b>'+player.points.toLocaleString()+' pts</b></div>').join('')+'</div>';
+if(leaderboardPlayers.length)h+='<div class="leaderboard-list">'+leaderboardPlayers.map(player=>'<div class="friend-row"><span class="friend-avatar">#'+player.rank+'</span><span><b>'+htmlText(player.username)+'</b><small>'+htmlText(player.tier||'Bronze')+' · Lv '+player.level+' · '+player.kills+' kills · '+player.deaths+' deaths</small></span><b>'+player.points.toLocaleString()+' pts</b></div>').join('')+'</div>';
 else h+='<div class="empty-state">No leaderboard entries to show yet.</div>';
 modal('Leaderboard','Compete with players around the world and climb the rankings.',h);
 }
