@@ -475,9 +475,10 @@ async function handleApi(request, response, url) {
     const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
     const account = store.accounts.find((entry) => entry.username === username);
-    const actual = account ? Buffer.from(crypto.scryptSync(password, account.passwordSalt, 64).toString('hex'), 'hex') : Buffer.alloc(64);
-    const expected = account ? Buffer.from(account.passwordHash, 'hex') : Buffer.alloc(64, 1);
-    if (!account || !crypto.timingSafeEqual(actual, expected)) throw new ApiError(401, 'Username or password is incorrect.');
+    if (!account || !account.passwordSalt || !account.passwordHash) throw new ApiError(401, 'Username or password is incorrect. Use Google sign-in for this account.');
+    const actual = Buffer.from(crypto.scryptSync(password, account.passwordSalt, 64).toString('hex'), 'hex');
+    const expected = Buffer.from(account.passwordHash, 'hex');
+    if (!crypto.timingSafeEqual(actual, expected)) throw new ApiError(401, 'Username or password is incorrect.');
     const token = createSession(account);
     await persistStore();
     sendJson(response, 200, { token, user: accountSummary(account) });
