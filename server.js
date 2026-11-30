@@ -513,11 +513,12 @@ async function handleApi(request, response, url) {
     const tag = typeof body.tag === 'string' ? body.tag.trim().toUpperCase() : '';
     if (!/^[\p{L}\p{N} _-]{3,32}$/u.test(name)) throw new ApiError(400, 'Clan name must be 3–32 letters, numbers, spaces, underscores, or hyphens.');
     if (!/^[A-Z0-9]{2,6}$/.test(tag)) throw new ApiError(400, 'Clan tag must be 2–6 letters or numbers.');
+    if (body.inviteOnly !== undefined && typeof body.inviteOnly !== 'boolean') throw new ApiError(400, 'Choose whether the clan is open or invite-only.');
     if (account.clanId) throw new ApiError(409, 'Leave your current clan before creating another.');
     if (store.clans.some((clan) => clan.tag === tag || clan.name.toLowerCase() === name.toLowerCase())) {
       throw new ApiError(409, 'A clan with that name or tag already exists.');
     }
-    const clan = { id: crypto.randomUUID(), name, tag, ownerId: account.id, memberIds: [account.id], memberRanks: {}, inviteOnly: false, invitedIds: [], level: 1, xp: 0 };
+    const clan = { id: crypto.randomUUID(), name, tag, ownerId: account.id, memberIds: [account.id], memberRanks: {}, inviteOnly: body.inviteOnly === true, invitedIds: [], level: 1, xp: 0 };
     store.clans.push(clan);
     account.clanId = clan.id;
     await persistStore();
