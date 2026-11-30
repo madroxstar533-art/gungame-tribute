@@ -5,6 +5,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { WebSocketServer, WebSocket } = require('ws');
+const { OAuth2Client } = require('google-auth-library');
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || undefined);
 
 const host = process.env.HOST || '0.0.0.0';
 const port = Number(process.env.PORT || 3000);
@@ -388,6 +390,55 @@ async function handleApi(request, response, url) {
   if (request.method === 'OPTIONS') {
     response.writeHead(204);
     response.end();
+    return;
+  }
+
+
+  if (request.method === 'GET' && url.pathname === '/api/config') {
+    sendJson(response, 200, { googleClientId: process.env.GOOGLE_CLIENT_ID || '' });
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/google-auth') {
+    if (!process.env.GOOGLE_CLIENT_ID) throw new ApiError(503, 'Google sign-in is not configured yet. Set GOOGLE_CLIENT_ID on the game server.');
+    const body = await readJson(request);
+    const credential = typeof body.credential === 'string' ? body.credential : '';
+    if (credential.length < 100 || credential.length > 10000) throw new ApiError(400, 'Google sign-in credential is invalid.');
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: process.env.GOOGLE_CLIENT_ID });
+      payload = ticket.getPayload();
+    } catch {
+      throw new ApiError(401, 'Google could not verify this sign-in. Please try again.');
+    }
+    if (!payload || !payload.sub || !payload.email || payload.email_verified !== true) {
+      throw new ApiError(401, 'Use a Google account with a verified email address.');
+    }
+    let account = store.accounts.find((entry) => entry.googleSub === payload.sub);
+    if (!account) {
+      const base = String(payload.email).split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '').slice(0, 15) || 'google_player';
+      let username = base;
+      let suffix = 1;
+      while (store.accounts.some((entry) => entry.username === username)) {
+        const tail = '_' + suffix++;
+        username = base.slice(0, 24 - tail.length) + tail;
+      }
+      account = {
+        id: crypto.randomUUID(), username, googleSub: payload.sub,
+        googleEmail: String(payload.email).toLowerCase(),
+        googleName: cleanName(payload.name || username), clanId: null,
+        profile: cleanProfile({ ...(body.profile || {}), handle: (body.profile && body.profile.handle) || payload.name || username }),
+        friends: [], friendRequests: [], dailyClanXp: 0, dailyClanXpDate: ''
+      };
+      store.accounts.push(account);
+    } else {
+      account.googleEmail = String(payload.email).toLowerCase();
+      account.googleName = cleanName(payload.name || account.googleName || account.username);
+      if (!account.profile) account.profile = cleanProfile(body.profile);
+    }
+    const token = createSession(account);
+    await persistStore();
+    sendJson(response, 200, { token, user: accountSummary(account) });
     return;
   }
 
