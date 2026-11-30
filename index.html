@@ -132,6 +132,46 @@ p{max-width:960px;margin:6px auto;line-height:1.45}
 @media(max-width:760px){.main-menu-layout{grid-template-columns:1fr 1fr}.menu-actions{grid-column:1/-1;grid-row:1}.custom-layout{grid-template-columns:1fr}.social-layout{grid-template-columns:1fr}.custom-preview-card .avatar-preview{width:120px;height:120px}}
 @media(max-width:520px){.main-menu-layout{grid-template-columns:1fr}.menu-actions{grid-column:auto}.profile-friends{display:none}.main-action{padding:8px 11px}}
 @media(max-width:600px){.dialog-head{padding:16px}.dialog-content{padding:14px}.card-grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px}.choice-card{padding:9px}.dialog-shell{max-height:92vh}}
+
+/* Gungame Tribute animated cinematic backdrop */
+html{background:#050916;min-height:100%;background-color:#050916}
+body{
+  position:relative;isolation:isolate;min-height:100vh;overflow-x:hidden;
+  background:transparent!important;color:#f4f7ff;
+}
+body::before{
+  content:"";position:fixed;inset:-12%;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(ellipse at 18% 72%,rgba(0,174,255,.22),transparent 34%),
+    radial-gradient(ellipse at 82% 28%,rgba(112,52,255,.24),transparent 36%),
+    radial-gradient(ellipse at 52% 105%,rgba(255,93,30,.18),transparent 38%),
+    linear-gradient(128deg,#050916 0%,#101d43 38%,#111333 67%,#090b1b 100%);
+  background-size:140% 140%;animation:ggSkyDrift 24s ease-in-out infinite alternate;
+  transform:translateZ(0);
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.58;
+  background-image:
+    radial-gradient(2px 2px at 8% 18%,rgba(255,255,255,.9) 45%,transparent 70%),
+    radial-gradient(1.5px 1.5px at 22% 76%,rgba(83,208,255,.9) 45%,transparent 70%),
+    radial-gradient(2px 2px at 38% 34%,rgba(255,186,89,.9) 45%,transparent 70%),
+    radial-gradient(1.5px 1.5px at 57% 82%,rgba(255,255,255,.8) 45%,transparent 70%),
+    radial-gradient(2px 2px at 73% 17%,rgba(116,151,255,.9) 45%,transparent 70%),
+    radial-gradient(1.5px 1.5px at 91% 63%,rgba(255,161,83,.9) 45%,transparent 70%),
+    linear-gradient(180deg,rgba(3,7,20,.08),rgba(3,7,20,.56));
+  background-size:100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%;
+  animation:ggEmbers 18s linear infinite;
+}
+@keyframes ggSkyDrift{0%{background-position:0% 40%;filter:hue-rotate(-5deg)}100%{background-position:100% 60%;filter:hue-rotate(8deg)}}
+@keyframes ggEmbers{0%{transform:translate3d(0,0,0);opacity:.4}50%{transform:translate3d(-1.2%,1.5%,0);opacity:.72}100%{transform:translate3d(0,0,0);opacity:.4}}
+canvas,#ov,#scoreboard{box-shadow:0 14px 50px rgba(0,0,0,.38),0 0 28px rgba(28,139,255,.12)}
+button{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+button:hover{transform:translateY(-1px);border-color:#69cfff;box-shadow:0 5px 20px rgba(0,155,255,.22)}
+@media(prefers-reduced-motion:reduce){
+  body::before,body::after{animation:none!important}
+  button{transition:none!important}
+  button:hover{transform:none}
+}
 </style></head><body>
 <h2 style="margin:4px">Gungame Tribute</h2>
 <canvas id="c"></canvas><div id="scoreboard" hidden aria-live="polite"></div><div id="ov" hidden></div>
