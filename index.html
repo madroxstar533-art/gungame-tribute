@@ -354,17 +354,24 @@ if(message.type=='ranked-queue-joined'){
 rankedQueuePending=false;rankedQueued=true;rankedStatus='Searching for a fair match... Queue position '+(message.position||1)+'. Your rating: '+(message.rating||1000)+' ('+(message.tier||'Bronze')+').';if(so&&pv=='ranked')rdr();return true
 }
 if(message.type=='ranked-match-found'){
-rankedQueuePending=false;rankedQueued=false;rankedMatchActive=true;rankedStatus='Match found! Loading the ranked arena...';chatRoom=message.room||chatRoom;networkWait='Found a ranked opponent · room '+chatRoom;if(so&&pv=='ranked')rdr();return true
+rankedQueuePending=false;rankedQueued=false;rankedMatchActive=true;rankedRoundFinished=false;rankedStatus='Match found! Loading the ranked arena...';chatRoom=message.room||chatRoom;networkWait='Found a ranked opponent · room '+chatRoom;if(so&&pv=='ranked')rdr();return true
 }
 if(message.type=='ranked-queue-cancelled'){rankedQueuePending=false;rankedQueued=false;rankedStatus='Ranked matchmaking cancelled.';if(so&&pv=='ranked')rdr();return true}
 if(message.type=='ranked-update'){
 if(authUser)authUser.ranked=message.ranked;
 if(so&&pv=='ranked')rdr();return true
 }
+if(message.type=='ranked-match-result'){
+rankedMatchActive=false;rankedRoundFinished=true;
+rankedStatus=message.draw?'Ranked match ended in a draw.':'Ranked match complete. Winner: '+(message.winner||'Opponent')+'.';
+toast(rankedStatus);
+if(authToken)accountRequest('/me').then(result=>{authUser=result.user;if(so&&pv=='ranked')rdr()}).catch(error=>console.warn('Could not refresh ranked account summary.',error));
+leaveGame();return true
+}
 if(message.type=='error'&&rankedQueuePending){rankedQueuePending=false;rankedQueued=false;rankedStatus=message.message||'Ranked matchmaking could not start.';chatStatus=rankedStatus;if(so&&pv=='ranked')rdr();return true}
 if(message.type=='error'&&networkJoinPending){networkJoinPending=false;multiplayer=false;hostGame=false;networkWait='Could not join the match.';chatStatus=message.message||networkWait;clearRemotePlayers();sync();if(so&&pv=='join')rdr();return true}
 if(message.type=='game-joined'){
-networkId=message.playerId||networkId;networkTeam=message.team||0;networkHost=!!message.isHost;networkReady=true;networkJoinPending=false;if(message.ranked){multiplayer=true;rankedMatchActive=true;rankedQueuePending=false;rankedQueued=false;rankedStatus='Ranked match in progress.'}gameActive=!!(hostGame||message.match||message.isHost);P.team=networkTeam;clearRemotePlayers();
+networkId=message.playerId||networkId;networkTeam=message.team||0;networkHost=!!message.isHost;networkReady=true;networkJoinPending=false;if(message.ranked){multiplayer=true;rankedMatchActive=true;rankedRoundFinished=false;rankedQueuePending=false;rankedQueued=false;rankedStatus='Ranked match in progress.';networkWait='Ranked match in progress · room '+chatRoom}gameActive=!!(hostGame||message.match||message.isHost);P.team=networkTeam;clearRemotePlayers();
 if(hostGame){networkWait='Creating match in '+chatRoom+'...';networkHost=true;sendNetworkMessage({type:'match-start',map:mi,mode,pvp})}
 else if(message.match)applyMatchConfig(message.match);
 else if(message.isHost){hostGame=true;networkHost=true;setMode(0);networkWait='Starting a Sandbox match in '+chatRoom;sendNetworkMessage({type:'match-start',map:mi,mode,pvp});toast('Room was empty; starting Sandbox as host.')}
@@ -429,7 +436,7 @@ if(e.fl){const h=flags.find(f=>f.t==e.team);if(!h.c&&h.x==h.hx&&ov(e,h)){caps[e.
 function upd(dt){mt-=dt;
 if(P){if(P.x-cameraX>C.width*.72)cameraX=P.x-C.width*.72;if(P.x-cameraX<C.width*.28)cameraX=P.x-C.width*.28;
 if(P.y-cameraY<C.height*.30)cameraY=P.y-C.height*.30;if(P.y-cameraY>C.height*.72)cameraY=P.y-C.height*.72}
-if(mode==1||mode==2||mode==3){tl-=dt;if(tl<=0){let winner='No winner';if(mode==3){if(caps[0]!=caps[1])winner=(caps[0]>caps[1]?'Red':'Blue')+' team';else overtime=true;winner='Overtime'}else{const w=ents.reduce((a,b)=>b.k>a.k?b:a);winner=w.name}if(ctfWinner)winner=ctfWinner+' team';toast((overtime?'Overtime - ':'Time up. Winner: ') + winner);if(!overtime){ents.forEach(e=>{e.k=0;e.dd=0});caps=[0,0];tl=360;ctfWinner=''}}}
+if(mode==1||mode==2||mode==3){tl-=dt;if(tl<=0){let winner='No winner';if(mode==3){if(caps[0]!=caps[1])winner=(caps[0]>caps[1]?'Red':'Blue')+' team';else overtime=true;winner='Overtime'}else{const w=ents.reduce((a,b)=>b.k>a.k?b:a);winner=w.name}if(ctfWinner)winner=ctfWinner+' team';toast((overtime?'Overtime - ':'Time up. Winner: ') + winner);if(multiplayer&&rankedMatchActive&&networkHost&&!rankedRoundFinished){rankedRoundFinished=true;sendNetworkMessage({type:'ranked-match-finish'})}if(!overtime){ents.forEach(e=>{e.k=0;e.dd=0});caps=[0,0];tl=360;ctfWinner=''}}}
 for(const e of ents){if(e.remote){if(!e.dead){const blend=Math.min(1,dt*18);e.x+=(e.tx-e.x)*blend;e.y+=(e.ty-e.y)*blend;extendWorld(e)}continue}if(e.dead){e.dead-=dt;if(e.dead<=0)spawn(e);continue}
 extendWorld(e);
 e.cd-=dt;e.mf-=dt;
@@ -707,7 +714,7 @@ else if(url.pathname!='/api')throw new Error('The account server URL must end in
 return url.origin+url.pathname
 }
 let leaderboardPlayers=[],leaderboardStatus='Loading leaderboard...';
-let rankedLeaderboard=[],rankedLeaderboardStatus='Loading ranked leaderboard...',rankedStatus='Sign in and queue for a ranked match.',rankedQueuePending=false,rankedQueued=false,rankedMatchActive=false;
+let rankedLeaderboard=[],rankedLeaderboardStatus='Loading ranked leaderboard...',rankedStatus='Sign in and queue for a ranked match.',rankedQueuePending=false,rankedQueued=false,rankedMatchActive=false,rankedRoundFinished=false;
 async function refreshLeaderboard(){
 leaderboardStatus='Loading leaderboard...';
 try{const result=await accountRequest('/leaderboard','GET',undefined,false);leaderboardPlayers=Array.isArray(result.players)?result.players:[];leaderboardStatus=leaderboardPlayers.length?'Top players by kills and level':'No online players have stats yet'}
@@ -1084,11 +1091,11 @@ else if((message.type=='system'||message.type=='error')&&typeof message.message=
 else{chatStatus='The chat server sent an unsupported message.';updateChatView()}
 });
 socket.addEventListener('error',()=>{if(chatSocket!==socket)return;chatStatus='Chat connection failed. Check the server URL and make sure the server is running.';updateChatView()});
-socket.addEventListener('close',()=>{if(chatSocket!==socket)return;networkReady=false;networkHost=false;networkId='';networkJoinPending=false;clearRemotePlayers();if(multiplayer)networkWait='Disconnected from room';chatStatus='Disconnected.';sync();updateChatView()})
+socket.addEventListener('close',()=>{if(chatSocket!==socket)return;networkReady=false;networkHost=false;networkId='';networkJoinPending=false;if(rankedQueuePending||rankedQueued){rankedQueuePending=false;rankedQueued=false;rankedStatus='Disconnected from ranked matchmaking.'}if(rankedMatchActive){rankedMatchActive=false;rankedStatus='Disconnected from ranked match. Completed rating changes were saved.'}rankedRoundFinished=false;clearRemotePlayers();if(multiplayer)networkWait='Disconnected from room';chatStatus='Disconnected.';sync();updateChatView()})
 }
 function disconnectChat(){
 if(chatSocket){if(rankedQueuePending||rankedQueued)chatSocket.send(JSON.stringify({type:'ranked-queue-cancel'}));if(multiplayer&&networkReady)chatSocket.send(JSON.stringify({type:'game-leave'}));const socket=chatSocket;chatSocket=null;socket.close()}
-multiplayer=false;networkReady=false;networkHost=false;networkId='';networkJoinPending=false;rankedQueuePending=false;rankedQueued=false;rankedMatchActive=false;networkWait='Offline';clearRemotePlayers();chatStatus='Disconnected.';sync();updateChatView()
+multiplayer=false;networkReady=false;networkHost=false;networkId='';networkJoinPending=false;rankedQueuePending=false;rankedQueued=false;rankedMatchActive=false;rankedRoundFinished=false;networkWait='Offline';clearRemotePlayers();chatStatus='Disconnected.';sync();updateChatView()
 }
 function sendChat(){
 const input=$('chat-message');if(!input)return;const text=input.value.trim();
@@ -1144,11 +1151,11 @@ const ranked=authUser&&authUser.ranked?authUser.ranked:{rating:1000,tier:'Bronze
 const active=rankedQueuePending||rankedQueued;
 h='<div class="notice-card"><b>Competitive Ranked · 1v1 Deathmatch</b><br>Find an opponent near your skill rating. Kills award +24 rating and deaths cost 12 rating. Your rating and rank are saved to your account on the server.</div>';
 if(!authUser)h+='<div class="notice-card">Sign in to save your competitive rank and enter matchmaking. <button type="button" data-t="auth">Sign in / Sign up</button></div>';
-else h+='<div class="card-grid"><article class="choice-card"><div class="choice-title">'+htmlText(ranked.tier||'Bronze')+' Rank</div><div class="mode-art" style="--accent:#d6a84b"><span class="mode-symbol">'+(ranked.tier==='Elite'?'✦':ranked.tier==='Diamond'?'◆':ranked.tier==='Platinum'?'⬟':ranked.tier==='Gold'?'★':ranked.tier==='Silver'?'◇':'●')+'</span></div><p class="choice-description">'+Number(ranked.rating||1000).toLocaleString()+' rating points</p><span class="card-status gold">'+(ranked.matches||0)+' matches played</span></article><article class="choice-card"><div class="choice-title">Career stats</div><p class="choice-description">Ranked kills: '+(ranked.kills||0)+'<br>Ranked deaths: '+(ranked.deaths||0)+'<br>K/D: '+((ranked.deaths||0)?((ranked.kills||0)/(ranked.deaths||1)).toFixed(2):((ranked.kills||0).toFixed(2)))+'</p></article></div>';
+else h+='<div class="card-grid"><article class="choice-card"><div class="choice-title">'+htmlText(ranked.tier||'Bronze')+' Rank</div><div class="mode-art" style="--accent:#d6a84b"><span class="mode-symbol">'+(ranked.tier==='Elite'?'✦':ranked.tier==='Diamond'?'◆':ranked.tier==='Platinum'?'⬟':ranked.tier==='Gold'?'★':ranked.tier==='Silver'?'◇':'●')+'</span></div><p class="choice-description">'+Number(ranked.rating||1000).toLocaleString()+' rating points</p><span class="card-status gold">'+(ranked.matches||0)+' matches played</span></article><article class="choice-card"><div class="choice-title">Career stats</div><p class="choice-description">Ranked record: '+(ranked.wins||0)+'W / '+(ranked.losses||0)+'L<br>Ranked kills: '+(ranked.kills||0)+'<br>Ranked deaths: '+(ranked.deaths||0)+'<br>K/D: '+((ranked.deaths||0)?((ranked.kills||0)/(ranked.deaths||1)).toFixed(2):((ranked.kills||0).toFixed(2)))+'</p></article></div>';
 h+='<p class="social-status" role="status">'+htmlText(rankedStatus)+'</p>';
 if(authUser)h+='<div class="social-input-row"><button class="dialog-action" type="button" data-t="ranked-queue" '+(active||rankedMatchActive||gameActive?'disabled':'')+'>Find ranked match</button><button type="button" data-t="ranked-cancel" '+(active?'':'disabled')+'>Cancel search</button><button type="button" data-t="ranked-refresh">Refresh ranks</button></div>';
 h+='<div class="section-heading">Ranked leaderboard <span class="section-note">Top 50</span></div><p class="social-status" role="status">'+htmlText(rankedLeaderboardStatus)+'</p>';
-if(rankedLeaderboard.length)h+='<div class="leaderboard-list">'+rankedLeaderboard.map(player=>'<div class="friend-row"><span class="friend-avatar">#'+player.rank+'</span><span><b>'+htmlText(player.username)+'</b><small>'+htmlText(player.tier)+' · '+player.matches+' matches · '+player.kills+' kills / '+player.deaths+' deaths</small></span><b>'+player.rating.toLocaleString()+'</b></div>').join('')+'</div>';
+if(rankedLeaderboard.length)h+='<div class="leaderboard-list">'+rankedLeaderboard.map(player=>'<div class="friend-row"><span class="friend-avatar">#'+player.rank+'</span><span><b>'+htmlText(player.username)+'</b><small>'+htmlText(player.tier)+' · '+player.matches+' matches · '+player.wins+'W / '+player.losses+'L · '+player.kills+' kills / '+player.deaths+' deaths</small></span><b>'+player.rating.toLocaleString()+'</b></div>').join('')+'</div>';
 else h+='<div class="empty-state">No ranked results yet. Be one of the first players to earn a rank.</div>';
 modal('Ranked Matchmaking','Climb from Bronze to Elite and compete against players with similar ratings.',h);
 }
@@ -1312,7 +1319,7 @@ if(t=='leaderboard-refresh'){refreshLeaderboard();return}
 if(t=='ranked'){panel('ranked');refreshRankedLeaderboard();if(authToken&&!authUser)ensureAccountSession().then(ok=>{if(ok&&so&&pv=='ranked')rdr()});return}
 if(t=='ranked-queue'){startRankedQueue();return}
 if(t=='ranked-cancel'){cancelRankedQueue();return}
-if(t=='ranked-refresh'){refreshRankedLeaderboard();if(authToken)ensureAccountSession().then(()=>{if(so&&pv=='ranked')rdr()});return}
+if(t=='ranked-refresh'){refreshRankedLeaderboard();if(authToken)accountRequest('/me').then(result=>{authUser=result.user;if(so&&pv=='ranked')rdr()}).catch(error=>{rankedStatus=error.message;if(so&&pv=='ranked')rdr()});return}
 if(t=='auth'){panel('auth');return}
 if(t=='auth-mode'){authMode=['signup','recover'].includes(b.dataset.mode)?b.dataset.mode:'signin';rdr();return}
 if(t=='account-submit'){submitAccount(authMode,$('auth-username').value,$('auth-password').value,$('auth-display')?$('auth-display').value:P.handle,$('auth-api').value,$('auth-confirm-password')?$('auth-confirm-password').value:'',$('auth-recovery-code')?$('auth-recovery-code').value:'');return}
