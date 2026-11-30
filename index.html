@@ -333,7 +333,7 @@ for(let i=0;i<(weapon.pl||1);i++){const angle=a+(i?(Math.random()-.5)*(weapon.sp
 function applyNetworkHit(message){
 const victim=message.victimId==networkId?P:remotePlayers.get(message.victimId);
 if(victim===P&&infiniteHealth)return;
-if(victim){victim.hp=message.hp;if(message.killed){if(!victim.dead){victim.dead=2;victim.dd++;victim.fl=null}if(victim===P)toast('You were eliminated by '+(remotePlayers.get(message.attackerId)||{}).name)}}
+if(victim){victim.hp=message.hp;if(message.killed){if(!victim.dead){victim.dead=2;victim.dd++;victim.fl=null}if(victim===P)toast(message.hazard?'You were eliminated by '+message.hazard:'You were eliminated by '+(remotePlayers.get(message.attackerId)||{}).name)}}
 if(message.killed){const attacker=message.attackerId==networkId?P:remotePlayers.get(message.attackerId);if(attacker&&attacker!==P)attacker.k++;if(message.attackerId==networkId){P.k++;rewardPlayerKill();if(mode==4&&P.k)P.k+=Math.max(.5,P.k/2)}}
 }
 function handleNetworkMessage(message){
@@ -1331,7 +1331,7 @@ if(k=='f2'){startTutorial();if(so&&pv!='main')closePanel();return}
 if(k=='o'){modePicker();return}
 if(k=='g'){panel('join');return}
 if(k=='h'&&hostGame){panel('admin');return}
-if(k=='y'){panel('chat');return}
+if(k=='y'){panel(ev.shiftKey?'youtube':'chat');return}
 if(k=='q'){panel('settings');return}
 if(k=='k'){panel('customize');return}
 if(k=='u'){panel('unlocks');return}
