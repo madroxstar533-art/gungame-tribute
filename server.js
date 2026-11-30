@@ -384,7 +384,7 @@ function createSession(account) {
 }
 
 function findAccount(request) {
-  const match = /^Bearer ([\\w-]{30,100})$/.exec(request.headers.authorization || '');
+  const match = /^Bearer ([\w-]{30,100})$/.exec(request.headers.authorization || '');
   if (!match) throw new ApiError(401, 'Sign in to continue.');
   const hash = tokenHash(match[1]);
   const account = store.accounts.find((entry) => (Array.isArray(entry.sessions) && entry.sessions.some((session) => session.hash === hash && session.expires > Date.now())) || (entry.sessionHash === hash && entry.sessionExpires > Date.now()));
@@ -721,7 +721,7 @@ async function handleApi(request, response, url) {
   }
 
   if (request.method === 'POST' && url.pathname === '/api/signout') {
-    const match = /^Bearer ([\\w-]{30,100})$/.exec(request.headers.authorization || '');
+    const match = /^Bearer ([\w-]{30,100})$/.exec(request.headers.authorization || '');
     const hash = match ? tokenHash(match[1]) : '';
     if (Array.isArray(account.sessions)) account.sessions = account.sessions.filter((session) => session.hash !== hash);
     if (account.sessionHash === hash) { account.sessionHash = ''; account.sessionExpires = 0; }
