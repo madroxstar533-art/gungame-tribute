@@ -10,7 +10,7 @@ if (serverCheck.status !== 0) {
 }
 
 const html = fs.readFileSync('index.html', 'utf8');
-const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
   .map((match) => match[1])
   .filter((source) => source.trim());
 if (scripts.length === 0) throw new Error('No inline game scripts were found in index.html.');
