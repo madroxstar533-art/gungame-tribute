@@ -308,7 +308,7 @@ return true
 }
 if(message.type=='error'&&networkJoinPending){networkJoinPending=false;multiplayer=false;hostGame=false;networkWait='Could not join the match.';chatStatus=message.message||networkWait;clearRemotePlayers();sync();if(so&&pv=='join')rdr();return true}
 if(message.type=='game-joined'){
-networkId=message.playerId||networkId;networkTeam=message.team||0;networkHost=!!message.isHost;networkReady=true;networkJoinPending=false;gameActive=true;P.team=networkTeam;clearRemotePlayers();
+networkId=message.playerId||networkId;networkTeam=message.team||0;networkHost=!!message.isHost;networkReady=true;networkJoinPending=false;gameActive=!!(hostGame||message.match||message.isHost);P.team=networkTeam;clearRemotePlayers();
 if(hostGame){networkWait='Creating match in '+chatRoom+'...';networkHost=true;sendNetworkMessage({type:'match-start',map:mi,mode,pvp})}
 else if(message.match)applyMatchConfig(message.match);
 else if(message.isHost){hostGame=true;networkHost=true;setMode(0);networkWait='Starting a Sandbox match in '+chatRoom;sendNetworkMessage({type:'match-start',map:mi,mode,pvp});toast('Room was empty; starting Sandbox as host.')}
@@ -738,7 +738,7 @@ const MODE_INFO=[
 const MAP_INFO=['Open editable starting area.','A balanced valley with separated team gates.','Two defended forts facing across the arena.','A floating central island with side platforms.','An enclosed cavern with layered routes.','A central divider with raised crossing platforms.','A wide, open set of platforms for free building.'];
 function sync(){bp.textContent='PvP: '+PV[pvp];bm.textContent='Maps ▾ · '+NAMES[mi];be.textContent=(edit?'Edit on':'Edit')+' ▾';bn.textContent='Modes ▾ · '+MODES[mode];ba.hidden=!hostGame;for(const id of ['bp','bm','be','bn','bs','bc','br'])$(id).disabled=!gameActive;$('controls-help').hidden=!gameActive||mode!==5;$('lobby-chat').hidden=!multiplayer;$('invite-players').hidden=!networkReady}
 const cyc=()=>{if(mode)return toast('PvP is set by the mode');if(multiplayer&&!hostGame)return toast('Only the host can change PvP settings');pvp=(pvp+1)%3;assign();if(!multiplayer)ents.forEach(spawn);caps=[0,0];resetFlags();if(multiplayer)sendNetworkMessage({type:'match-settings',pvp});sync()};
-const closePanel=()=>{if(pv=='main')return;if(!gameActive){showPanel('main');return}so=false;$('ov').hidden=true};
+const closePanel=()=>{if(!gameActive){creatingGame=false;if(pv!='main')showPanel('main');else{so=true;$('ov').hidden=false}return}so=false;$('ov').hidden=true};
 function showPanel(v){so=true;pv=v;$('ov').hidden=false;rdr();const close=$('ov').querySelector('[data-t="close"]');if(close)close.focus()}
 function panel(v){if(so&&pv==v){closePanel();return}showPanel(v)}
 function leaveOnlineMatch(){
@@ -1124,7 +1124,7 @@ if(t=='youtube-stop'){stopYouTube();rdr();return}
 if(t=='online-connect'){joinOnlineMatch($('join-endpoint').value,$('join-room').value.trim());return}
 if(t=='lobby-refresh'){if(chatSocket&&chatSocket.readyState==WebSocket.OPEN){chatSocket.send(JSON.stringify({type:'lobby-list'}));chatStatus='Refreshing public lobbies...'}else{chatStatus='Connect to the game server first to browse public lobbies.'}rdr();return}
 if(t=='lobby-join'){joinOnlineMatch($('join-endpoint').value||chatEndpoint,b.dataset.room,true);return}
-if(t=='online-enter'){enterOnlineMatch();if(networkReady)closePanel();else if(so&&pv=='join')rdr();return}
+if(t=='online-enter'){enterOnlineMatch();if(gameActive&&networkReady)closePanel();else if(so&&pv=='join')rdr();return}
 if(t=='join'){panel('join');return}
 if(t=='clan-center'){clans();return}
 if(t=='friends'){friends();return}
@@ -1222,5 +1222,5 @@ addEventListener('mouseup',()=>{mb=-1});
 C.addEventListener('contextmenu',ev=>ev.preventDefault());
 C.addEventListener('wheel',ev=>{ev.preventDefault();const i=P.own.indexOf(P.wp);if(i>=0&&!edit)P.wp=P.own[(i+(ev.deltaY>0?1:-1)+P.own.length)%P.own.length]},{passive:false});
 loadChatConfig();loadAccountConfig();reset();sync();panel('main');restoreAccount();let last=performance.now();
-(function loop(n){const dt=Math.min(.033,(n-last)/1000);last=n;if(!so)upd(dt);if(scoreboardHeld&&n-lastScoreboardUpdate>250)renderScoreboard();draw();requestAnimationFrame(loop)})(last);
+(function loop(n){const dt=Math.min(.033,(n-last)/1000);last=n;if(gameActive&&!so)upd(dt);if(scoreboardHeld&&n-lastScoreboardUpdate>250)renderScoreboard();draw();requestAnimationFrame(loop)})(last);
 </script></body></html>
