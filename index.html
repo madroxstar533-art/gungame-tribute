@@ -662,7 +662,7 @@ async function restoreAccount(){
 if(!authToken)return;
 try{
 const result=await accountRequest('/me');
-authUser=result.user;applyAccountProfile(authUser);authStatus='Signed in as '+authUser.username+'.';saveProfile();sync();await refreshOnlineFriends();if(so&&pv=='main')rdr()
+authUser=result.user;applyAccountProfile(authUser);authStatus='Signed in as '+authUser.username+'.';saveProfile();sync();await refreshOnlineClans();await refreshOnlineFriends();if(so&&pv=='main')rdr()
 }catch(error){
 authStatus=error.message;
 if(error.status==401){authToken='';authUser=null;localStorage.removeItem('gungame-account-token-v1')}
@@ -981,7 +981,7 @@ else h+='<div class="empty-state">No leaderboard entries to show yet.</div>';
 modal('Leaderboard','Compete with players around the world and climb the rankings.',h);
 }
 else if(pv=='friends'){
-h='<div class="notice-card"><b>Online friends</b><br>Send requests by account username. When you are in a room, copy the server and room details to invite friends to join manually.</div><p class="social-status" role="status">'+htmlText(friendStatus)+'</p>';
+h='<div class="notice-card"><b>Online friends</b><br>Send requests by account username. Accept incoming requests to become mutual friends. When you are in a room, copy the server and room details to invite friends to join manually.</div><p class="social-status" role="status">'+htmlText(friendStatus)+'</p><button class="dialog-action" type="button" data-t="friend-refresh">Refresh friends</button>';
 if(!authUser)h+='<div class="notice-card">Sign in to add friends. <button type="button" data-t="auth">Open account</button></div>';
 else{
 h+='<div class="admin-custom-row"><label for="friend-username">Player username<input id="friend-username" class="text-field" type="text" maxlength="24" placeholder="player_name"></label><button class="dialog-action" type="button" data-t="friend-add">Send request</button></div>';
@@ -1078,7 +1078,7 @@ modal('Player Account','Sign in to sync your profile between devices.',h);
 }
 else if(pv=='clans'){
 const myClan=authUser&&authUser.clan;
-h='<div class="notice-card"><b>Online clan center</b><br>Owners can control membership, send invites, and assign member ranks. Clan XP contributions are limited per account each day.</div><p class="social-status" role="status">'+htmlText(clanStatus)+'</p>';
+h='<div class="notice-card"><b>Online clan center</b><br>Open clans can be joined by any signed-in player. Invite-only clans require an invitation from the owner. Owners can change this setting at any time, invite players, and assign ranks.</div><p class="social-status" role="status">'+htmlText(clanStatus)+'</p><button class="dialog-action" type="button" data-t="clan-refresh">Refresh clan list</button>';
 if(!authUser)h+='<div class="notice-card">Sign in to create, join, or grow a clan. <button type="button" data-t="auth">Open account</button></div>';
 if(authUser&&Array.isArray(authUser.clanInvites)&&authUser.clanInvites.length){
 h+='<div class="section-heading">Clan invitations</div>'+authUser.clanInvites.map(clan=>'<div class="notice-card"><b>'+htmlText(clan.name)+' ['+htmlText(clan.tag)+']</b><br>Level '+clan.level+' · '+clan.memberCount+' members · Invite-only<div class="social-input-row"><button type="button" data-t="clan-join" data-id="'+htmlText(clan.id)+'">Accept invite</button><button type="button" data-t="clan-invite-decline" data-id="'+htmlText(clan.id)+'">Decline</button></div></div>').join('')
@@ -1091,7 +1091,7 @@ h+='<button class="dialog-action" type="button" data-t="clan-policy" data-value=
 }
 h+='<div class="friend-list">'+(myClan.members||[]).map(member=>'<div class="friend-row"><span>'+htmlText(member.username)+(member.id==myClan.ownerId?' · Owner':'')+'</span>'+(member.rank?'<span class="card-status">'+htmlText(member.rank)+'</span>':'')+(owner&&member.id!=myClan.ownerId?'<div class="social-input-row"><input class="text-field" id="clan-rank-'+htmlText(member.id)+'" maxlength="24" value="'+htmlText(member.rank||'')+'" placeholder="No rank"><button type="button" data-t="clan-rank" data-id="'+htmlText(member.id)+'">Set rank</button></div>':'')+'</div>').join('')+'</div><button class="dialog-action" type="button" data-t="clan-leave" data-id="'+htmlText(myClan.id)+'">Leave clan</button>';
 }
-else if(authUser)h+='<div class="section-heading">Create a clan</div><div class="admin-custom-row"><label for="clan-name">Clan name<input id="clan-name" class="text-field" type="text" minlength="3" maxlength="32" placeholder="Example: Northern Guard"></label><label for="clan-tag">Clan tag<input id="clan-tag" class="text-field" type="text" minlength="2" maxlength="6" placeholder="NG"></label><button class="dialog-action" type="button" data-t="clan-create">Create clan</button></div>';
+else if(authUser)h+='<div class="section-heading">Create a clan</div><div class="admin-custom-row"><label for="clan-name">Clan name<input id="clan-name" class="text-field" type="text" minlength="3" maxlength="32" placeholder="Example: Northern Guard"></label><label for="clan-tag">Clan tag<input id="clan-tag" class="text-field" type="text" minlength="2" maxlength="6" placeholder="NG"></label><label for="clan-visibility">Who can join?<select id="clan-visibility" class="text-field"><option value="open">Open to join</option><option value="invite">Invite-only</option></select></label><button class="dialog-action" type="button" data-t="clan-create">Create clan</button></div>';
 h+='<div class="section-heading">Browse clans <span class="section-note">'+onlineClans.length+' online</span></div>';
 if(!onlineClans.length)h+='<div class="empty-state">No clans found yet. Create one to get started.</div>';
 else h+='<div class="card-grid">'+onlineClans.map(clan=>'<article class="choice-card"><div class="choice-title">'+htmlText(clan.name)+' <span>['+htmlText(clan.tag)+']</span></div><p class="choice-description">Level '+clan.level+' · '+clan.xp+' XP · '+clan.memberCount+' members</p><span class="card-status">'+(myClan&&myClan.id==clan.id?'Your clan':clan.inviteOnly?'Invite-only':authUser?'Open clan':'Sign in to join')+'</span>'+(authUser&&!myClan&&!clan.inviteOnly?'<button type="button" data-t="clan-join" data-id="'+htmlText(clan.id)+'">Join clan</button>':'')+'</article>').join('')+'</div>';
@@ -1135,13 +1135,15 @@ if(t=='auth-mode'){authMode=b.dataset.mode=='signup'?'signup':'signin';rdr();ret
 if(t=='account-submit'){submitAccount(authMode,$('auth-username').value,$('auth-password').value,$('auth-display')?$('auth-display').value:P.handle,$('auth-api').value);return}
 if(t=='account-signout'){signOutAccount();return}
 if(t=='clans'){clans();return}
-if(t=='clan-create'){performClanRequest('/clans',{name:$('clan-name').value,tag:$('clan-tag').value});return}
+if(t=='clan-refresh'){refreshOnlineClans();return}
+if(t=='clan-create'){performClanRequest('/clans',{name:$('clan-name').value,tag:$('clan-tag').value,inviteOnly:$('clan-visibility').value=='invite'});return}
 if(t=='clan-join'){performClanRequest('/clans/'+encodeURIComponent(b.dataset.id)+'/join',{});return}
 if(t=='clan-leave'){performClanRequest('/clans/'+encodeURIComponent(b.dataset.id)+'/leave',{});return}
 if(t=='clan-policy'){performClanRequest('/clans/'+encodeURIComponent(authUser.clan.id)+'/settings',{inviteOnly:b.dataset.value=='true'},'PATCH');return}
 if(t=='clan-invite'){performClanRequest('/clans/'+encodeURIComponent(authUser.clan.id)+'/invite',{username:$('clan-invite-user').value});return}
 if(t=='clan-invite-decline'){performClanRequest('/clans/'+encodeURIComponent(b.dataset.id)+'/invite',{},'DELETE');return}
 if(t=='clan-rank'){const input=$('clan-rank-'+b.dataset.id);performClanRequest('/clans/'+encodeURIComponent(authUser.clan.id)+'/rank',{memberId:b.dataset.id,rank:input.value},'PUT');return}
+if(t=='friend-refresh'){refreshOnlineFriends();return}
 if(t=='friend-add'){performFriendRequest('/friends/requests','POST',{username:$('friend-username').value});return}
 if(t=='friend-accept'){performFriendRequest('/friends/accept','POST',{userId:b.dataset.id});return}
 if(t=='friend-ignore'||t=='friend-cancel'){performFriendRequest('/friends/requests','DELETE',{userId:b.dataset.id});return}
