@@ -169,9 +169,46 @@ test('server health, account auth, WebSocket auth, and account persistence', asy
   const welcome = waitForSocketMessage(socket, (message) => message.type === 'welcome');
   socket.send(JSON.stringify({ type: 'join', name: 'Release Tester', token: created.token }));
   assert.ok((await welcome).playerId);
+
+  socket.send(JSON.stringify({ type: 'ranked-queue-join' }));
+  response = await fetch('http://127.0.0.1:' + instance.port + '/api/signup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'release_opponent', password: 'StrongTestPassword456!' })
+  });
+  assert.equal(response.status, 201);
+  const opponentAccount = await response.json();
+  const opponentSocket = new WebSocket('ws://127.0.0.1:' + instance.port + '/chat?room=release_test_2', {
+    origin: 'http://127.0.0.1'
+  });
+  await new Promise((resolve, reject) => {
+    opponentSocket.once('open', resolve);
+    opponentSocket.once('error', reject);
+  });
+  const opponentWelcome = waitForSocketMessage(opponentSocket, (message) => message.type === 'welcome');
+  opponentSocket.send(JSON.stringify({ type: 'join', name: 'Release Opponent', token: opponentAccount.token }));
+  assert.ok((await opponentWelcome).playerId);
+
+  const firstMatchFound = waitForSocketMessage(socket, (message) => message.type === 'ranked-match-found');
+  const secondMatchFound = waitForSocketMessage(opponentSocket, (message) => message.type === 'ranked-match-found');
+  opponentSocket.send(JSON.stringify({ type: 'ranked-queue-join' }));
+  await Promise.all([firstMatchFound, secondMatchFound]);
+
+  const opponentRankUpdate = waitForSocketMessage(opponentSocket, (message) => message.type === 'ranked-update');
+  const opponentMatchResult = waitForSocketMessage(opponentSocket, (message) => message.type === 'ranked-match-result');
   await new Promise((resolve) => {
     socket.once('close', resolve);
     socket.close();
+  });
+  const forfeitUpdate = await opponentRankUpdate;
+  await opponentMatchResult;
+  assert.equal(forfeitUpdate.ranked.rating, 1050, 'the remaining player receives the ranked forfeit win');
+  assert.equal(forfeitUpdate.ranked.matches, 1);
+  assert.equal(forfeitUpdate.ranked.wins, 1);
+
+  await new Promise((resolve) => {
+    opponentSocket.once('close', resolve);
+    opponentSocket.close();
   });
 
   await stopServer(instance);
