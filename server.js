@@ -745,6 +745,66 @@ async function handleHttp(request, response) {
     await handleApi(request, response, url);
     return;
   }
+
+  // Serve textures and other public game assets without exposing server files.
+  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname.startsWith('/assets/')) {
+    let assetRelativePath;
+    try {
+      assetRelativePath = decodeURIComponent(url.pathname.slice('/assets/'.length));
+    } catch {
+      response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      response.end('Invalid asset path');
+      return;
+    }
+
+    if (!assetRelativePath || assetRelativePath.includes(String.fromCharCode(0))) {
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      response.end('Asset not found');
+      return;
+    }
+
+    const assetRoot = path.resolve(__dirname, 'assets');
+    const assetPath = path.resolve(assetRoot, assetRelativePath);
+    if (assetPath !== assetRoot && !assetPath.startsWith(assetRoot + path.sep)) {
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      response.end('Asset not found');
+      return;
+    }
+
+    const contentTypes = {
+      '.webp': 'image/webp',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.gif': 'image/gif',
+      '.svg': 'image/svg+xml',
+      '.avif': 'image/avif',
+      '.ico': 'image/x-icon'
+    };
+    const contentType = contentTypes[path.extname(assetPath).toLowerCase()];
+    if (!contentType) {
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      response.end('Asset not found');
+      return;
+    }
+
+    try {
+      const asset = await fs.readFile(assetPath);
+      response.writeHead(200, {
+        'content-type': contentType,
+        'content-length': asset.length,
+        'cache-control': 'no-cache',
+        'x-content-type-options': 'nosniff'
+      });
+      response.end(request.method === 'HEAD' ? undefined : asset);
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      response.end('Asset not found');
+    }
+    return;
+  }
+
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
     const page = await fs.readFile(path.join(__dirname, 'index.html'));
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
