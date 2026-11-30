@@ -62,6 +62,7 @@ const sockets = new WebSocketServer({
   perMessageDeflate: false
 });
 const gameRooms = new Map();
+const mediaRooms = new Map();
 
 function send(socket, value) {
   if (socket.readyState === WebSocket.OPEN) {
@@ -864,6 +865,8 @@ server.on('upgrade', (request, socket, head) => {
     client.tileTimes = [];
     client.funEffectAt = 0;
     client.messageTimes = [];
+    client.environmentHitAt = 0;
+    client.mediaTimes = [];
     sockets.emit('connection', client, request);
   });
 });
@@ -895,6 +898,8 @@ sockets.on('connection', (socket) => {
       socket.joined = true;
       send(socket, { type: 'system', message: `Connected to room ${socket.room}.` });
       send(socket, { type: 'welcome', playerId: socket.playerId });
+      const currentMedia = mediaRooms.get(socket.room);
+      if (currentMedia) send(socket, { type: 'youtube-sync', action: 'load', videoId: currentMedia.videoId });
       broadcast(socket.room, { type: 'system', message: `${socket.name} joined the chat.` }, socket);
       return;
     }
@@ -1191,6 +1196,43 @@ sockets.on('connection', (socket) => {
         }
       }
       broadcastGame(socket.room, { type: 'tile-set', x: message.x, y: message.y, tile: message.tile }, socket);
+      return;
+    }
+
+    if (message.type === 'environment-hit') {
+      if (!socket.gameJoined || ![34, 35].includes(message.hazard)) return;
+      const now = Date.now();
+      if (now - (socket.environmentHitAt || 0) < 550) return;
+      socket.environmentHitAt = now;
+      if (socket.infiniteHealth || socket.dead) return;
+      const damage = message.hazard === 34 ? 24 : 12;
+      socket.health = Math.max(0, socket.health - damage);
+      const killed = socket.health === 0;
+      if (killed) { socket.dead = true; socket.deadAt = now; }
+      broadcastGame(socket.room, { type: 'player-hit', attackerId: null, victimId: socket.playerId, hp: socket.health, killed, hazard: message.hazard === 34 ? 'lava' : 'acid' });
+      return;
+    }
+
+    if (message.type === 'youtube-sync') {
+      if (!socket.joined) { send(socket, { type: 'error', message: 'Join a room before sharing YouTube playback.' }); return; }
+      const now = Date.now();
+      socket.mediaTimes = (socket.mediaTimes || []).filter((time) => now - time < 1000);
+      if (socket.mediaTimes.length >= 8) return;
+      socket.mediaTimes.push(now);
+      const action = message.action;
+      if (action === 'load') {
+        if (typeof message.videoId !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(message.videoId)) { send(socket, { type: 'error', message: 'That YouTube video ID is invalid.' }); return; }
+        mediaRooms.set(socket.room, { videoId: message.videoId, updatedAt: now });
+        broadcast(socket.room, { type: 'youtube-sync', action: 'load', videoId: message.videoId }, socket);
+      } else if (action === 'stop') {
+        mediaRooms.delete(socket.room);
+        broadcast(socket.room, { type: 'youtube-sync', action: 'stop' }, socket);
+      } else if (action === 'play' || action === 'pause') {
+        const media = mediaRooms.get(socket.room);
+        if (!media) return;
+        media.updatedAt = now;
+        broadcast(socket.room, { type: 'youtube-sync', action, videoId: media.videoId }, socket);
+      } else send(socket, { type: 'error', message: 'Unsupported shared playback command.' });
       return;
     }
 
