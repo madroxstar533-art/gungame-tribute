@@ -1123,6 +1123,12 @@ sockets.on('connection', (socket) => {
       if (state) {
         if (state.tiles.size >= 5000 && !state.tiles.has(coordinate)) state.tiles.delete(state.tiles.keys().next().value);
         state.tiles.set(coordinate, message.tile);
+        if (state.customMap) {
+          state.customMap.tiles = [...state.tiles].map(([key, tile]) => {
+            const [y, x] = key.split(',').map(Number);
+            return { x, y, tile };
+          });
+        }
       }
       broadcastGame(socket.room, { type: 'tile-set', x: message.x, y: message.y, tile: message.tile }, socket);
       return;
