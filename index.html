@@ -538,7 +538,7 @@ const atlasRects={
 'environment/wood_crate.png':[192,0,64,64]
 };function drawAtlasSprite(g,n,x,y,w,h){const r=atlasRects[n];if(!r||!gameAtlas.complete||!gameAtlas.naturalWidth||r[0]+r[2]>gameAtlas.naturalWidth||r[1]+r[3]>gameAtlas.naturalHeight)return false;g.drawImage(gameAtlas,r[0],r[1],r[2],r[3],x,y,w,h);return true;}gameAtlas.onload=()=>{try{if(typeof draw==='function')draw()}catch(e){console.warn('Texture atlas redraw skipped',e)}};gameAtlas.onerror=()=>console.warn('Texture atlas unavailable; using built-in game textures');
 const gameSprites={};for(const [name,url] of Object.entries({player:'assets/player.svg',grass:'assets/grass.svg',stone:'assets/stone.svg',crate:'assets/crate.svg'})){const img=new Image();img.src=url;gameSprites[name]=img;}
-const blockTextures={};for(const [name,url] of Object.entries({ground:'assets/ground-block.webp',crate:'assets/crate.webp',platform:'assets/platform.webp',indestructible:'assets/indestructible-block.webp'})){const img=new Image();img.decoding='async';img.src=url;blockTextures[name]=img;}
+const blockTextures={};for(const [name,url] of Object.entries({ground:'assets/ground-block.webp',crate:'assets/crate.webp',platform:'assets/platform.webp',indestructible:'assets/indestructible-block.webp'})){const img=new Image();img.decoding='async';img.onload=()=>{if(typeof rdr==='function')rdr()};img.src=url;blockTextures[name]=img;}
 function drawBlockTexture(g,name,x,y,w,h){const img=blockTextures[name];if(!img||!img.complete||!img.naturalWidth)return false;g.drawImage(img,x,y,w,h);return true;}
 function soldier(e){
 const cx=e.x+e.w/2,top=e.y+e.h-28,ph=Math.abs(e.vx)>1&&e.g?Math.sin(e.x*.14):0,look=e===P||e.remote?e.look:null,
