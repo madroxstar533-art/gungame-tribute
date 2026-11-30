@@ -63,6 +63,7 @@ const sockets = new WebSocketServer({
 });
 const gameRooms = new Map();
 const mediaRooms = new Map();
+const rankedQueue = [];
 
 function send(socket, value) {
   if (socket.readyState === WebSocket.OPEN) {
@@ -135,6 +136,16 @@ function leaveGame(socket) {
   if (!socket.gameJoined) return;
   const { room, playerId } = socket;
   const state = gameRooms.get(room);
+  if (state && state.match && state.match.ranked && state.rankedCounted && !state.rankedCounted.has(socket.accountId || socket.playerId)) {
+    state.rankedCounted.add(socket.accountId || socket.playerId);
+    const account = store.accounts.find((entry) => entry.id === socket.accountId);
+    if (account) {
+      const current = rankedProfile(account);
+      account.ranked = { rating: current.rating, matches: current.matches + 1, kills: current.kills, deaths: current.deaths };
+      send(socket, { type: 'ranked-update', ranked: rankedProfile(account) });
+      persistStore().catch((error) => console.error('Could not save ranked match result:', error));
+    }
+  }
   socket.gameJoined = false;
   socket.gameHost = false;
   socket.playerState = null;
@@ -376,10 +387,85 @@ function clanSummary(clan) {
   };
 }
 
+function rankedProfile(account) {
+  const saved = account && account.ranked && typeof account.ranked === 'object' ? account.ranked : {};
+  const integer = (key, fallback, min, max) => Number.isSafeInteger(saved[key]) && saved[key] >= min && saved[key] <= max ? saved[key] : fallback;
+  const rating = integer('rating', 1000, 0, 100000);
+  const tier = rating >= 2200 ? 'Elite' : rating >= 1900 ? 'Diamond' : rating >= 1650 ? 'Platinum' : rating >= 1400 ? 'Gold' : rating >= 1200 ? 'Silver' : 'Bronze';
+  return { rating, tier, matches: integer('matches', 0, 0, 999999999), kills: integer('kills', 0, 0, 999999999), deaths: integer('deaths', 0, 0, 999999999) };
+}
+
 function accountSummary(account) {
   const clan = store.clans.find((entry) => entry.id === account.clanId) || null;
   const clanInvites = store.clans.filter((entry) => entry.invitedIds && entry.invitedIds.includes(account.id)).map(clanSummary);
-  return { id: account.id, username: account.username, profile: account.profile, clan: clan ? clanSummary(clan) : null, clanInvites };
+  return { id: account.id, username: account.username, profile: account.profile, ranked: rankedProfile(account), clan: clan ? clanSummary(clan) : null, clanInvites };
+}
+
+function accountForSocketToken(token) {
+  if (typeof token !== 'string' || !/^[\\w-]{30,100}$/.test(token)) return null;
+  const hash = tokenHash(token);
+  return store.accounts.find((entry) => (Array.isArray(entry.sessions) && entry.sessions.some((session) => session && session.hash === hash && session.expires > Date.now())) || (entry.sessionHash === hash && entry.sessionExpires > Date.now())) || null;
+}
+
+function removeRankedQueue(socket, notify = false) {
+  const index = rankedQueue.findIndex((entry) => entry.socket === socket);
+  if (index < 0) return false;
+  rankedQueue.splice(index, 1);
+  if (notify) send(socket, { type: 'ranked-queue-cancelled' });
+  return true;
+}
+
+function tryMatchRankedQueue() {
+  rankedQueue.splice(0, rankedQueue.length, ...rankedQueue.filter((entry) => entry.socket.readyState === WebSocket.OPEN && entry.socket.joined && !entry.socket.gameJoined));
+  while (rankedQueue.length >= 2) {
+    const first = rankedQueue[0];
+    const now = Date.now();
+    const maxGap = now - first.joinedAt > 20000 ? 1200 : 350;
+    let opponentIndex = -1;
+    let bestGap = Infinity;
+    for (let i = 1; i < rankedQueue.length; i++) {
+      const gap = Math.abs(first.rating - rankedQueue[i].rating);
+      if (gap <= maxGap && gap < bestGap) { bestGap = gap; opponentIndex = i; }
+    }
+    if (opponentIndex < 0) break;
+    const second = rankedQueue.splice(opponentIndex, 1)[0];
+    rankedQueue.shift();
+    const players = [first.socket, second.socket];
+    const room = 'ranked-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    const map = crypto.randomInt(1, 7);
+    const state = getGameRoom(room);
+    state.match = { map, mode: 1, pvp: 1, infiniteHealth: false, ranked: true };
+    state.hostId = players[0].playerId;
+    state.rankedCounted = new Set();
+    state.rankedStats = new Map();
+    for (let i = 0; i < players.length; i++) {
+      const player = players[i];
+      player.room = room;
+      player.gameJoined = true;
+      player.gameHost = i === 0;
+      player.team = 0;
+      player.health = 100;
+      player.dead = false;
+      player.infiniteHealth = false;
+      player.playerState = null;
+      player.rankedMatchId = room;
+      state.rankedStats.set(player.accountId, { kills: 0, deaths: 0 });
+      const opponent = players[1 - i];
+      send(player, { type: 'ranked-match-found', room, rating: rankedProfile(store.accounts.find((entry) => entry.id === player.accountId)).rating });
+      send(player, { type: 'game-joined', playerId: player.playerId, team: 0, isHost: i === 0, ranked: true, match: state.match, players: [] });
+      send(player, { type: 'system', message: 'Ranked match found against ' + opponent.name + '.' });
+    }
+    broadcastGame(room, { type: 'player-joined', id: players[0].playerId, name: players[0].name, team: 0 }, players[1]);
+    broadcastGame(room, { type: 'player-joined', id: players[1].playerId, name: players[1].name, team: 0 }, players[0]);
+  }
+}
+
+function updateRankedForSocket(socket, delta, stat) {
+  const account = store.accounts.find((entry) => entry.id === socket.accountId);
+  if (!account) return;
+  const current = rankedProfile(account);
+  account.ranked = { rating: Math.max(0, Math.min(100000, current.rating + delta)), matches: current.matches, kills: current.kills + (stat === 'kills' ? 1 : 0), deaths: current.deaths + (stat === 'deaths' ? 1 : 0) };
+  send(socket, { type: 'ranked-update', ranked: rankedProfile(account) });
 }
 
 function setAccountPassword(account, password) {
@@ -489,6 +575,15 @@ async function handleApi(request, response, url) {
 
   if (request.method === 'GET' && url.pathname === '/api/clans') {
     sendJson(response, 200, { clans: store.clans.map(clanSummary) });
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/ranked-leaderboard') {
+    const players = store.accounts.map((entry) => ({ username: entry.username, ...rankedProfile(entry) }))
+      .filter((player) => player.matches > 0 || player.rating !== 1000)
+      .sort((a, b) => b.rating - a.rating || b.kills - a.kills || a.username.localeCompare(b.username))
+      .slice(0, 50).map((player, index) => ({ rank: index + 1, ...player }));
+    sendJson(response, 200, { players });
     return;
   }
 
@@ -873,6 +968,8 @@ server.on('upgrade', (request, socket, head) => {
 
 sockets.on('connection', (socket) => {
   socket.isAlive = true;
+  socket.accountId = null;
+  socket.rankedMatchId = '';
   socket.on('pong', () => { socket.isAlive = true; });
   socket.on('message', (data) => {
     let message;
@@ -895,12 +992,32 @@ sockets.on('connection', (socket) => {
       }
 
       socket.name = cleanName(message.name);
+      const account = accountForSocketToken(message.token);
+      socket.accountId = account ? account.id : null;
+      if (account) socket.name = cleanName(message.name || account.username);
       socket.joined = true;
       send(socket, { type: 'system', message: `Connected to room ${socket.room}.` });
       send(socket, { type: 'welcome', playerId: socket.playerId });
       const currentMedia = mediaRooms.get(socket.room);
       if (currentMedia) send(socket, { type: 'youtube-sync', action: 'load', videoId: currentMedia.videoId });
       broadcast(socket.room, { type: 'system', message: `${socket.name} joined the chat.` }, socket);
+      return;
+    }
+
+    if (message.type === 'ranked-queue-join') {
+      if (!socket.joined || socket.gameJoined) { send(socket, { type: 'error', message: 'Join chat first and leave any current match before queueing.' }); return; }
+      if (!socket.accountId) { send(socket, { type: 'error', message: 'Sign in to play ranked matches.' }); return; }
+      if (rankedQueue.some((entry) => entry.socket === socket || entry.socket.accountId === socket.accountId)) { send(socket, { type: 'ranked-queue-joined', position: rankedQueue.findIndex((entry) => entry.socket === socket) + 1 }); return; }
+      const account = store.accounts.find((entry) => entry.id === socket.accountId);
+      const rating = rankedProfile(account).rating;
+      rankedQueue.push({ socket, rating, joinedAt: Date.now() });
+      send(socket, { type: 'ranked-queue-joined', position: rankedQueue.length, rating, tier: rankedProfile(account).tier });
+      tryMatchRankedQueue();
+      return;
+    }
+
+    if (message.type === 'ranked-queue-cancel') {
+      removeRankedQueue(socket, true);
       return;
     }
 
@@ -1133,6 +1250,18 @@ sockets.on('connection', (socket) => {
       if (killed) {
         victim.dead = true;
         victim.deadAt = now;
+        if (state && state.match && state.match.ranked) {
+          if (!state.rankedStats) state.rankedStats = new Map();
+          const attackerStats = state.rankedStats.get(socket.accountId) || { kills: 0, deaths: 0 };
+          const victimStats = state.rankedStats.get(victim.accountId) || { kills: 0, deaths: 0 };
+          attackerStats.kills++;
+          victimStats.deaths++;
+          state.rankedStats.set(socket.accountId, attackerStats);
+          state.rankedStats.set(victim.accountId, victimStats);
+          updateRankedForSocket(socket, 24, 'kills');
+          updateRankedForSocket(victim, -12, 'deaths');
+          persistStore().catch((error) => console.error('Could not save ranked rating:', error));
+        }
       }
       broadcastGame(socket.room, {
         type: 'player-hit',
@@ -1270,6 +1399,7 @@ sockets.on('connection', (socket) => {
   });
 
   socket.on('close', () => {
+    removeRankedQueue(socket);
     leaveGame(socket);
     if (socket.joined) {
       broadcast(socket.room, { type: 'system', message: `${socket.name} left the chat.` });
