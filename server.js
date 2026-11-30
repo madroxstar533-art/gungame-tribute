@@ -407,7 +407,11 @@ async function handleApi(request, response, url) {
       kills: entry.profile && Number.isSafeInteger(entry.profile.kills) ? entry.profile.kills : 0,
       deaths: entry.profile && Number.isSafeInteger(entry.profile.deaths) ? entry.profile.deaths : 0
     })).sort((a, b) => (b.kills * 100 + b.level * 25) - (a.kills * 100 + a.level * 25) || b.level - a.level || a.username.localeCompare(b.username))
-      .slice(0, 50).map((player, index) => ({ rank: index + 1, ...player, points: player.kills * 100 + player.level * 25 }));
+      .slice(0, 50).map((player, index) => {
+        const points = player.kills * 100 + player.level * 25;
+        const tier = points >= 50000 ? 'Diamond' : points >= 20000 ? 'Platinum' : points >= 8000 ? 'Gold' : points >= 2000 ? 'Silver' : 'Bronze';
+        return { rank: index + 1, ...player, points, tier };
+      });
     sendJson(response, 200, { players });
     return;
   }
@@ -889,12 +893,17 @@ sockets.on('connection', (socket) => {
       if (socket.shotTimes.length >= 40) return;
       socket.shotTimes.push(now);
       const { weapon } = message;
+      const weaponCooldowns = [300,70,220,600,180,900,800,90,80,700,1000,250,800,200,1100,1200,50,1000,900,110,200];
       if (!Number.isInteger(weapon) || weapon < 0 || weapon > 20) return;
+      if (now < (socket.weaponReadyAt || 0)) return;
       const x = finiteNumber(message.x, -10_000_000, 10_000_000, NaN);
       const y = finiteNumber(message.y, -100_000, 100_000, NaN);
       const ax = finiteNumber(message.ax, -10_000_000, 10_000_000, NaN);
       const ay = finiteNumber(message.ay, -100_000, 100_000, NaN);
       if (![x, y, ax, ay].every(Number.isFinite)) return;
+      if (socket.playerState && Math.hypot(x - (socket.playerState.x + 16), y - (socket.playerState.y + 10)) > 110) return;
+      socket.weaponReadyAt = now + weaponCooldowns[weapon] * 0.82;
+      socket.lastShot = { weapon, at: now, x, y };
       broadcastGame(socket.room, { type: 'player-shot', id: socket.playerId, weapon, x, y, ax, ay }, socket);
       return;
     }
@@ -906,8 +915,17 @@ sockets.on('connection', (socket) => {
       if (socket.hitTimes.length >= maxCombatEventsPerTenSeconds) return;
       socket.hitTimes.push(now);
       const victim = [...sockets.clients].find((client) => client.joined && client.gameJoined && client.room === socket.room && client.playerId === message.victimId);
+      const weaponDamageCaps = [10,5,9,30,11,40,14,7,5,30,9,11,8,15,28,55,4,28,62,9,18];
+      const weapon = message.weapon;
       const damage = finiteNumber(message.damage, 1, 100, 0);
+      const shot = socket.lastShot;
       if (!victim || victim === socket || !damage || victim.dead || victim.infiniteHealth) return;
+      if (!Number.isInteger(weapon) || weapon < 0 || weapon > 20 || !shot || shot.weapon !== weapon || now - shot.at > 1800 || now - shot.at < 0) return;
+      if (damage > weaponDamageCaps[weapon]) return;
+      if (!socket.playerState || !victim.playerState || Math.hypot(victim.playerState.x - shot.x, victim.playerState.y - shot.y) > 2600) return;
+      socket.hitTargetTimes = socket.hitTargetTimes || new Map();
+      if (now - (socket.hitTargetTimes.get(victim.playerId) || 0) < 75) return;
+      socket.hitTargetTimes.set(victim.playerId, now);
       const state = gameRooms.get(socket.room);
       if (state && state.match && state.match.pvp === 0) return;
       if (state && state.match && state.match.pvp === 2 && socket.team === victim.team) return;
