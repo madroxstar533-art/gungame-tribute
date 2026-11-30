@@ -236,13 +236,14 @@ const record={id:'map-'+Date.now().toString(36)+'-'+Math.random().toString(36).s
 const previous=savedMaps.findIndex(m=>m.name.toLowerCase()===clean.toLowerCase());
 if(previous>=0){if(!confirm('A map with this name already exists. Replace it?'))return;record.id=savedMaps[previous].id;savedMaps[previous]=record}
 else{if(savedMaps.length>=30){toast('You can save up to 30 maps. Delete one first.');return}savedMaps.push(record)}
-if(!persistSavedMaps())return;activeSavedMap=record;toast('Map "'+clean+'" saved on this device.');if(so&&pv=='maps')rdr()
+if(!persistSavedMaps())return;activeSavedMap=record;if(multiplayer&&networkReady&&hostGame){sendNetworkMessage({type:'custom-map',name:record.name,baseMap:record.baseMap,min:record.min,max:record.max,tiles:record.tiles.map(([coordinate,tile])=>{const q=coordinate.split(',').map(Number);return{x:q[1],y:q[0],tile}})});toast('Map "'+clean+'" saved and synchronised with everyone in this room.')}else toast('Map "'+clean+'" saved on this device.');if(so&&pv=='maps')rdr()
 }
 function loadSavedMap(id){
-if(mode!==0||multiplayer){toast('Load saved custom maps in an offline Sandbox game. Leave the online room first.');return}
+if(mode!==0){toast('Custom maps can only be loaded in Sandbox mode.');return}if(multiplayer&&(!networkReady||!hostGame)){toast('Only the connected room host can load and synchronise a custom map.');return}
 const saved=savedMaps.find(m=>m.id===id);if(!saved){toast('Saved map not found.');return}
-activeSavedMap=saved;mi=Number.isInteger(saved.baseMap)&&saved.baseMap>=0&&saved.baseMap<7?saved.baseMap:0;reset();sync();closePanel();toast('Loaded "'+saved.name+'".')
+activeSavedMap=saved;mi=Number.isInteger(saved.baseMap)&&saved.baseMap>=0&&saved.baseMap<7?saved.baseMap:0;reset();if(multiplayer){sendNetworkMessage({type:'custom-map',name:saved.name,baseMap:mi,min:saved.min,max:saved.max,tiles:saved.tiles.map(([coordinate,tile])=>{const q=coordinate.split(',').map(Number);return{x:q[1],y:q[0],tile}})});toast('Loaded "'+saved.name+'" and synchronised it with everyone in the room.')}else toast('Loaded "'+saved.name+'".');sync();closePanel()
 }
+function applyCustomMap(message){if(!message||!Array.isArray(message.tiles)||message.tiles.length>5000)return false;const base=Number.isInteger(message.baseMap)&&message.baseMap>=0&&message.baseMap<7?message.baseMap:0;const next=new Map();for(const item of message.tiles){if(!item||!Number.isInteger(item.x)||Math.abs(item.x)>1000000||!Number.isInteger(item.y)||item.y<0||item.y>=H||!Number.isInteger(item.tile)||item.tile<0||item.tile>37)continue;const k=key(item.x,item.y);if(item.tile)next.set(k,item.tile);if(next.size>=5000)break}activeSavedMap=null;mi=base;reset();map=next;hp=new Map([...map.keys()].map(k=>[k,3]));floorMinX=Number.isInteger(message.min)?Math.max(-1000000,Math.min(1000000,message.min)):-30;floorMaxX=Number.isInteger(message.max)?Math.max(floorMinX,Math.min(1000000,message.max)):59;assign();sync();return true}
 function deleteSavedMap(id){
 const index=savedMaps.findIndex(m=>m.id===id);if(index<0)return;
 const name=savedMaps[index].name;if(!confirm('Delete "'+name+'"?'))return;
@@ -355,7 +356,7 @@ if(hostGame){networkWait='Creating match in '+chatRoom+'...';networkHost=true;se
 else if(message.match)applyMatchConfig(message.match);
 else if(message.isHost){hostGame=true;networkHost=true;setMode(0);networkWait='Starting a Sandbox match in '+chatRoom;sendNetworkMessage({type:'match-start',map:mi,mode,pvp});toast('Room was empty; starting Sandbox as host.')}
 else{networkWait='Waiting for the room host to start a match.';toast(networkWait)}
-if(Array.isArray(message.tiles))message.tiles.forEach(tile=>{if(tile&&Number.isInteger(tile.x)&&Number.isInteger(tile.y)&&Number.isInteger(tile.tile))setTile(tile.x,tile.y,tile.tile)});
+if(message.customMap)applyCustomMap(message.customMap);else if(Array.isArray(message.tiles))message.tiles.forEach(tile=>{if(tile&&Number.isInteger(tile.x)&&Number.isInteger(tile.y)&&Number.isInteger(tile.tile))setTile(tile.x,tile.y,tile.tile)});
 if(Array.isArray(message.players))message.players.forEach(upsertRemote);
 if(hostGame)networkWait='Hosting '+MODES[mode]+' · room '+chatRoom;
 assign();sendPlayerState(true);sync();if(so&&pv=='join')closePanel();return true
@@ -378,6 +379,7 @@ if(message.type=='player-joined'){appendChatLine('system','',message.name+' join
 if(message.type=='player-left'){removeRemote(message.id);appendChatLine('system','','A player left the match.');return true}
 if(message.type=='player-shot'){renderRemoteShot(message);return true}
 if(message.type=='player-hit'){applyNetworkHit(message);return true}
+if(message.type=='custom-map'){if(applyCustomMap(message.map)){networkWait=(hostGame?'Hosting ':'In ')+MODES[mode]+' · room '+chatRoom;toast('Host synchronised a custom map for everyone.')}return true}
 if(message.type=='tile-set'){setTile(message.x,message.y,message.tile);return true}
 if(message.type=='game-host'){hostGame=true;networkHost=true;adminOutput='Host controls are ready. You are now the room host.';sync();return true}
 if(message.type=='game-left'){networkReady=false;networkHost=false;multiplayer=false;networkJoinPending=false;networkWait='Left online match';clearRemotePlayers();sync();return true}
