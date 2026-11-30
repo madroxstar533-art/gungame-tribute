@@ -136,9 +136,9 @@ p{max-width:960px;margin:6px auto;line-height:1.45}
 <h2 style="margin:4px">Gungame Tribute</h2>
 <canvas id="c"></canvas><div id="scoreboard" hidden aria-live="polite"></div><div id="ov" hidden></div>
 <div>
-<button id="bhome" title="Main menu (Escape or F1)">Main Menu</button><button id="bp" title="Cycle PvP (P)">PvP: teams</button><button id="bm" title="Map browser (M)">Maps ▾</button><button id="be" title="Edit (E)">Edit ▾</button><button id="bn" title="Game modes (O)">Modes ▾</button><button id="ba" hidden title="Host Admin (H)">Host Admin</button><button id="bs" title="Shop (B)">Shop (B)</button><button id="bc" title="Clans (C)">Clans (C)</button><button id="br" title="Restart (R)">Restart</button>
+<button id="bhome" title="Leave the current game and return to the main menu">Leave Game</button><button id="bp" title="Cycle PvP (P)">PvP: teams</button><button id="bm" title="Map browser (M)">Maps ▾</button><button id="be" title="Edit (E)">Edit ▾</button><button id="bn" title="Game modes (O)">Modes ▾</button><button id="ba" hidden title="Host Admin (H)">Host Admin</button><button id="bs" title="Shop (B)">Shop (B)</button><button id="bc" title="Clans (C)">Clans (C)</button><button id="br" title="Restart (R)">Restart</button>
 </div>
-<p id="controls-help" hidden><b>Move</b> A/D or arrows · <b>jump / jetpack</b> W, Up or Space (hold in air) · <b>down arrow or S</b> crouch, fall faster, and drop through platforms · <b>aim and fire</b> mouse · <b>weapons</b> keys 1-9 pick from the ones you own, mouse wheel cycles · <b>B</b> shop · <b>C</b> clans · <b>N</b> next mode · <b>O</b> modes · <b>M</b> maps · <b>E</b> edit · <b>F</b> block palette · <b>H</b> host admin · <b>Y</b> chat / YouTube settings · <b>G</b> join · <b>Q</b> settings · <b>K</b> customize · <b>U</b> unlocks · <b>V</b> polls · <b>F1</b> main menu · <b>F2</b> tutorial · <b>1-9</b> select weapons or palette blocks · <b>T</b> add a sign · <b>P</b> PvP · <b>R</b> restart. Kills earn money, XP and unlock points. In Capture the Flag, take the enemy flag to your base.</p>
+<p id="controls-help" hidden><b>Move</b> A/D or arrows · <b>jump / jetpack</b> W, Up or Space (hold in air) · <b>down arrow or S</b> crouch, fall faster, and drop through platforms · <b>aim and fire</b> mouse · <b>weapons</b> keys 1-9 pick from the ones you own, mouse wheel cycles · <b>B</b> shop · <b>C</b> clans · <b>N</b> next mode · <b>O</b> modes · <b>M</b> maps · <b>E</b> edit · <b>F</b> block palette · <b>H</b> host admin · <b>Y</b> chat / YouTube settings · <b>G</b> join · <b>Q</b> settings · <b>K</b> customize · <b>U</b> unlocks · <b>V</b> polls · <b>Leave Game</b> return to main menu · <b>F2</b> tutorial · <b>1-9</b> select weapons or palette blocks · <b>T</b> add a sign · <b>P</b> PvP · <b>R</b> restart. Kills earn money, XP and unlock points. In Capture the Flag, take the enemy flag to your base.</p>
 <section id="lobby-chat" class="lobby-chat" hidden aria-label="Lobby chat">
 <div class="lobby-chat-header"><strong>Lobby chat</strong><span id="chat-status" role="status">Not connected.</span><button id="invite-players" type="button" hidden>Copy invite details</button><span>Press Y for connection and YouTube settings</span></div>
 <div id="chat-log" class="chat-log" aria-live="polite"></div>
@@ -745,7 +745,8 @@ function leaveOnlineMatch(){
 if(networkReady)sendNetworkMessage({type:'game-leave'});
 multiplayer=false;networkReady=false;networkHost=false;networkId='';networkTeam=0;networkJoinPending=false;networkWait='Offline';hostGame=false;clearRemotePlayers();sync()
 }
-const mainMenu=()=>{creatingGame=false;leaveOnlineMatch();showPanel('main')};
+function leaveGame(){creatingGame=false;leaveOnlineMatch();disconnectChat();noclip=false;noclipOrigin=null;mode=0;edit=false;reset();sync();showPanel('main');toast('You left the game.')}
+const mainMenu=leaveGame;
 const shop=()=>panel('shop'),clans=()=>{panel('clans');refreshOnlineClans()},friends=()=>{panel('friends');refreshOnlineFriends()},mapBrowser=()=>panel('maps'),blockPalette=()=>panel('edit'),modePicker=()=>panel('modes');
 const ed=()=>{if(mode)toast('Editing is only in Sandbox');else blockPalette()};
 function toggleEdit(){if(mode){toast('Editing is only in Sandbox');return}edit=!edit;sync();if(so&&pv=='edit')rdr()}
@@ -860,7 +861,7 @@ for(const [k,t] of cells){const [y,x]=k.split(',').map(Number);if(x<0||x>=W||y<0
 }
 function drawBlockPreview(canvas,t){const g=canvas.getContext('2d');g.imageSmoothingEnabled=false;g.fillStyle='#18334c';g.fillRect(0,0,canvas.width,canvas.height);miniTile(g,t,2,2,canvas.width-4,canvas.height-4,1,1,false)}
 function modal(title,subtitle,content){
-$('ov').innerHTML='<section class="dialog-shell" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-head"><div><p class="dialog-kicker">Project Gungame · Loadout & world</p><h2 id="dialog-title">'+title+'</h2><p class="dialog-subtitle">'+subtitle+'</p></div><div class="header-actions">'+(pv=='main'?'':'<button class="dialog-back" type="button" data-t="main">Main menu</button>')+'<button class="dialog-close" type="button" aria-label="Close" data-t="close">×</button></div></header><div class="dialog-content">'+content+'</div></section>';
+$('ov').innerHTML='<section class="dialog-shell" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-head"><div><p class="dialog-kicker">Project Gungame · Loadout & world</p><h2 id="dialog-title">'+title+'</h2><p class="dialog-subtitle">'+subtitle+'</p></div><div class="header-actions">'+(pv=='main'?'':'<button class="dialog-back" type="button" data-t="main">Leave game</button>')+'<button class="dialog-close" type="button" aria-label="Close" data-t="close">×</button></div></header><div class="dialog-content">'+content+'</div></section>';
 }
 const htmlText=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderScoreboard(){
@@ -1181,7 +1182,7 @@ saveProfile();rdr()
 }
 }
 const $=id=>document.getElementById(id);const bp=$('bp'),bm=$('bm'),be=$('be'),bn=$('bn'),ba=$('ba');
-$('bhome').onclick=mainMenu;bp.onclick=cyc;bm.onclick=mapBrowser;be.onclick=ed;bn.onclick=modePicker;$('bs').onclick=shop;$('bc').onclick=clans;$('ov').onclick=ev=>{if(ev.target===$('ov'))closePanel();else ovc(ev)};$('br').onclick=()=>{reset();sync()};
+$('bhome').onclick=leaveGame;bp.onclick=cyc;bm.onclick=mapBrowser;be.onclick=ed;bn.onclick=modePicker;$('bs').onclick=shop;$('bc').onclick=clans;$('ov').onclick=ev=>{if(ev.target===$('ov'))closePanel();else ovc(ev)};$('br').onclick=()=>{reset();sync()};
 $('ov').addEventListener('keydown',ev=>{if(ev.key!='Enter')return;if(ev.target.id=='chat-endpoint'||ev.target.id=='chat-room'){ev.preventDefault();connectChat($('chat-endpoint').value,$('chat-room').value.trim(),false);rdr()}else if(ev.target.id=='youtube-url'){ev.preventDefault();loadYouTube(ev.target.value);rdr()}else if(ev.target.id=='join-endpoint'||ev.target.id=='join-room'){ev.preventDefault();const button=$('ov').querySelector('[data-t="online-connect"]');if(button)button.click()}else if(['auth-username','auth-password','auth-display'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="account-submit"]');if(button)button.click()}else if(['clan-name','clan-tag'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="clan-create"]');if(button)button.click()}});
 ba.onclick=()=>panel('admin');
 $('invite-players').addEventListener('click',copyRoomInvite);
@@ -1190,9 +1191,9 @@ document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.
 addEventListener('keydown',ev=>{
 const k=ev.key.toLowerCase();
 if(k=='tab'&&!so&&!ev.target.matches('input,textarea,select,[contenteditable="true"]')){ev.preventDefault();scoreboardHeld=true;renderScoreboard();return}
-if(k=='escape'){if(so)closePanel();else mainMenu();return}
+if(k=='escape'){if(so)closePanel();return}
 if(ev.target.matches('input,textarea,select,[contenteditable="true"]'))return;
-if(k=='f1'){mainMenu();return}
+if(k=='f1'){if(so)closePanel();return}
 if(k=='f2'){startTutorial();closePanel();return}
 if(k=='o'){modePicker();return}
 if(k=='g'){panel('join');return}
