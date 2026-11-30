@@ -277,7 +277,7 @@ sendNetworkMessage({type:'player-state',state:{x:P.x,y:P.y,vx:P.vx,vy:P.vy,ax:mx
 function sendNetworkTile(x,y,tile){sendNetworkMessage({type:'tile-set',x,y,tile})}
 function applyMatchConfig(match){
 if(!match||!Number.isInteger(match.map)||match.map<0||match.map>=NAMES.length||!Number.isInteger(match.mode)||match.mode<0||match.mode>=MODES.length)return;
-mi=match.map;hostGame=false;setMode(match.mode);if(Number.isInteger(match.pvp)&&match.pvp>=0&&match.pvp<=2)pvp=match.pvp;P.team=networkTeam;assign();networkWait='In '+MODES[match.mode]+' · room '+chatRoom;sync()
+mi=match.map;hostGame=false;infiniteHealth=!!match.infiniteHealth;setMode(match.mode);if(infiniteHealth)P.hp=100;if(Number.isInteger(match.pvp)&&match.pvp>=0&&match.pvp<=2)pvp=match.pvp;P.team=networkTeam;assign();networkWait='In '+MODES[match.mode]+' · room '+chatRoom;sync()
 }
 function rewardPlayerKill(){
 P.$+=50;P.xp+=40;while(P.xp>=P.lv*100){P.xp-=P.lv*100;P.lv++;P.up++;toast('Level '+P.lv+'! +1 Unlock Point')}saveProfile();awardClanXp()
@@ -329,7 +329,7 @@ if(message.type=='map-change'){
 if(!message.match||!Number.isInteger(message.match.map)||message.match.map<0||message.match.map>=NAMES.length)return true;
 mi=message.match.map;networkTeam=message.team||0;P.team=networkTeam;clearRemotePlayers();reset();assign();networkWait=(hostGame?'Hosting ':'In ')+MODES[mode]+' · room '+chatRoom;sendPlayerState(true);sync();toast('Host changed map to '+NAMES[mi]);return true
 }
-if(message.type=='admin-health'){infiniteHealth=!!message.enabled;P.hp=message.hp;adminOutput='Online infinite health '+(infiniteHealth?'enabled':'disabled')+'.';if(so&&pv=='admin')rdr();return true}
+if(message.type=='admin-health'){infiniteHealth=!!message.enabled;P.hp=Number.isFinite(message.hp)?message.hp:100;if(infiniteHealth)P.dead=0;adminOutput='Online infinite health '+(infiniteHealth?'enabled for everyone in this room':'disabled for this room')+'.';if(so&&pv=='admin')rdr();return true}
 if(message.type=='fun-effect'){applySillyEffect(message.effect);appendChatLine('system','',message.player+' triggered a harmless visual prank.');return true}
 if(message.type=='player-state'){upsertRemote(message.player);return true}
 if(message.type=='player-joined'){appendChatLine('system','',message.name+' joined the match.');return true}
@@ -803,7 +803,7 @@ if(!['confetti','big-heads'].includes(value)){adminOutput='Choose one of the lis
 if(multiplayer){if(!networkReady||!sendNetworkMessage({type:'fun-effect',effect:value})){adminOutput='Wait for the room connection before sharing a visual effect.';return}adminOutput='Visual effect sent to the room.';return}
 applySillyEffect(value);adminOutput='Harmless visual effect started.';return
 }
-if(action=='health'){infiniteHealth=!infiniteHealth;if(infiniteHealth){P.hp=100;if(P.dead)spawn(P)}if(multiplayer&&networkReady)sendNetworkMessage({type:'admin-health',enabled:infiniteHealth});adminOutput='Infinite health '+(infiniteHealth?'enabled':'disabled')+'.';return}
+if(action=='health'){infiniteHealth=!infiniteHealth;if(infiniteHealth){P.hp=100;if(P.dead)spawn(P)}if(multiplayer){if(!networkReady||!sendNetworkMessage({type:'admin-health',enabled:infiniteHealth})){infiniteHealth=!infiniteHealth;adminOutput='Could not update online infinite health. Check the room connection.';return}adminOutput='Online infinite health '+(infiniteHealth?'enabled for everyone in this room':'disabled for this room')+'.'}else adminOutput='Infinite health '+(infiniteHealth?'enabled':'disabled')+'.';return}
 if(action=='fuel'){infiniteJetFuel=!infiniteJetFuel;if(infiniteJetFuel)P.fu=100;adminOutput='Infinite jet fuel '+(infiniteJetFuel?'enabled':'disabled')+'.';return}
 if(action=='one-hit'){oneHitKills=!oneHitKills;adminOutput='One-hit kills '+(oneHitKills?'enabled for your shots.':'disabled.') ;return}
 if(action=='noclip'){
@@ -1136,7 +1136,7 @@ if(t=='account-submit'){submitAccount(authMode,$('auth-username').value,$('auth-
 if(t=='account-signout'){signOutAccount();return}
 if(t=='clans'){clans();return}
 if(t=='clan-refresh'){refreshOnlineClans();return}
-if(t=='clan-create'){performClanRequest('/clans',{name:$('clan-name').value,tag:$('clan-tag').value,inviteOnly:$('clan-visibility').value=='invite'});return}
+if(t=='clan-create'){const name=$('clan-name').value.trim(),tag=$('clan-tag').value.trim().toUpperCase();if(name.length<3||name.length>32){clanStatus='Clan name must be 3–32 characters.';rdr();return}if(!/^[A-Z0-9]{2,6}$/.test(tag)){clanStatus='Clan tag must be 2–6 letters or numbers.';rdr();return}performClanRequest('/clans',{name,tag,inviteOnly:$('clan-visibility').value=='invite'});return}
 if(t=='clan-join'){performClanRequest('/clans/'+encodeURIComponent(b.dataset.id)+'/join',{});return}
 if(t=='clan-leave'){performClanRequest('/clans/'+encodeURIComponent(b.dataset.id)+'/leave',{});return}
 if(t=='clan-policy'){performClanRequest('/clans/'+encodeURIComponent(authUser.clan.id)+'/settings',{inviteOnly:b.dataset.value=='true'},'PATCH');return}
