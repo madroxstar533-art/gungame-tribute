@@ -142,6 +142,23 @@ test('server health, account auth, WebSocket auth, and account persistence', asy
   assert.equal(response.status, 200);
   assert.equal((await response.json()).user.profile.handle, 'Release QA');
 
+  response = await fetch('http://127.0.0.1:' + instance.port + '/api/signin', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'release_tester', password: 'StrongTestPassword123!' })
+  });
+  assert.equal(response.status, 200);
+  const secondSession = await response.json();
+  response = await fetch('http://127.0.0.1:' + instance.port + '/api/signout', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + secondSession.token }
+  });
+  assert.equal(response.status, 200);
+  response = await fetch('http://127.0.0.1:' + instance.port + '/api/me', {
+    headers: { Authorization: 'Bearer ' + secondSession.token }
+  });
+  assert.equal(response.status, 401, 'signout must revoke the selected session');
+
   const socket = new WebSocket('ws://127.0.0.1:' + instance.port + '/chat?room=release_test', {
     origin: 'http://127.0.0.1'
   });
