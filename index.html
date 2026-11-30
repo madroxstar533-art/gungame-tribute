@@ -228,7 +228,8 @@ let savedMaps=[],activeSavedMap=null;
 try{const rawMaps=localStorage.getItem(SAVED_MAPS_KEY);if(rawMaps){const parsed=JSON.parse(rawMaps);if(Array.isArray(parsed))savedMaps=parsed.filter(m=>m&&typeof m.id=='string'&&typeof m.name=='string'&&Array.isArray(m.tiles)&&m.tiles.length<=5000).slice(0,30)}}catch(error){console.warn('Saved maps could not be read.',error)}
 function persistSavedMaps(){try{localStorage.setItem(SAVED_MAPS_KEY,JSON.stringify(savedMaps));return true}catch(error){console.error('Could not save maps.',error);toast('Could not save maps: browser storage may be full');return false}}
 function saveCurrentMap(){
-if(multiplayer){toast('Save custom maps in an offline Sandbox game.');return}
+if(mode!==0){toast('Custom maps can only be saved in Sandbox mode.');return}
+if(multiplayer&&!hostGame){toast('Only the host can save a map in an online Sandbox room.');return}
 const name=prompt('Name your map (up to 32 characters):','My Arena');if(name===null)return;
 const clean=name.trim().slice(0,32);if(!clean){toast('Enter a map name first.');return}
 const record={id:'map-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),name:clean,baseMap:mi,min:floorMinX,max:floorMaxX,tiles:[...map.entries()].slice(0,5000)};
@@ -238,7 +239,7 @@ else{if(savedMaps.length>=30){toast('You can save up to 30 maps. Delete one firs
 if(!persistSavedMaps())return;activeSavedMap=record;toast('Map "'+clean+'" saved on this device.');if(so&&pv=='maps')rdr()
 }
 function loadSavedMap(id){
-if(multiplayer){toast('Custom maps can only be loaded in offline mode.');return}
+if(mode!==0||multiplayer){toast('Load saved custom maps in an offline Sandbox game. Leave the online room first.');return}
 const saved=savedMaps.find(m=>m.id===id);if(!saved){toast('Saved map not found.');return}
 activeSavedMap=saved;mi=Number.isInteger(saved.baseMap)&&saved.baseMap>=0&&saved.baseMap<7?saved.baseMap:0;reset();sync();closePanel();toast('Loaded "'+saved.name+'".')
 }
@@ -936,7 +937,7 @@ const g=canvas.getContext('2d');g.imageSmoothingEnabled=false;const cells=snapsh
 const bg=g.createLinearGradient(0,0,0,canvas.height);bg.addColorStop(0,'#287eaa');bg.addColorStop(1,'#96d0c8');g.fillStyle=bg;g.fillRect(0,0,canvas.width,canvas.height);
 for(const [k,t] of cells){const [y,x]=k.split(',').map(Number);if(x<0||x>=W||y<0||y>=H)continue;miniTile(g,t,x*cw,y*ch,cw,ch,x,y,lookup.has(key(x,y-1)))}
 }
-function drawBlockPreview(canvas,t){const g=canvas.getContext('2d');g.imageSmoothingEnabled=false;g.fillStyle='#18334c';g.fillRect(0,0,canvas.width,canvas.height);miniTile(g,t,2,2,canvas.width-4,canvas.height-4,1,1,false)}
+function drawBlockPreview(canvas,t){const g=canvas.getContext('2d');if(!g)return;g.save();try{g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.imageSmoothingEnabled=false;g.clearRect(0,0,canvas.width,canvas.height);g.fillStyle='#18334c';g.fillRect(0,0,canvas.width,canvas.height);miniTile(g,t,2,2,canvas.width-4,canvas.height-4,1,1,false)}catch(error){console.warn('Block preview failed for tile '+t,error);g.fillStyle='#38536a';g.fillRect(2,2,canvas.width-4,canvas.height-4);g.strokeStyle='#9bb8c8';g.strokeRect(2.5,2.5,canvas.width-5,canvas.height-5)}finally{g.restore()}}
 function modal(title,subtitle,content){
 $('ov').innerHTML='<section class="dialog-shell" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-head"><div><p class="dialog-kicker">Project Gungame · Loadout & world</p><h2 id="dialog-title">'+title+'</h2><p class="dialog-subtitle">'+subtitle+'</p></div><div class="header-actions">'+(pv=='main'?'':'<button class="dialog-back" type="button" data-t="main">Leave game</button>')+'<button class="dialog-close" type="button" aria-label="Close" data-t="close">×</button></div></header><div class="dialog-content">'+content+'</div></section>';
 }
@@ -1269,7 +1270,7 @@ saveProfile();rdr()
 }
 }
 const $=id=>document.getElementById(id);const bp=$('bp'),bm=$('bm'),be=$('be'),bn=$('bn'),ba=$('ba');
-$('bhome').onclick=leaveGame;bp.onclick=cyc;bm.onclick=mapBrowser;be.onclick=ed;bn.onclick=modePicker;$('bs').onclick=shop;$('bc').onclick=clans;$('ov').onclick=ev=>{if(ev.target===$('ov'))closePanel();else ovc(ev)};$('br').onclick=()=>{if(!gameActive){toast('Start or join a game before restarting.');return}reset();sync()};
+$('bhome').onclick=leaveGame;bp.onclick=cyc;bm.onclick=mapBrowser;be.onclick=ed;bn.onclick=modePicker;$('bs').onclick=shop;$('bc').onclick=clans;$('ov').onclick=ev=>{if(ev.target===$('ov')){closePanel();return}const action=ev.target.closest('button[data-t]');if(!action||action.disabled)return;ovc(ev)};$('br').onclick=()=>{if(!gameActive){toast('Start or join a game before restarting.');return}reset();sync()};
 $('ov').addEventListener('keydown',ev=>{if(ev.key!='Enter')return;if(ev.target.id=='chat-endpoint'||ev.target.id=='chat-room'){ev.preventDefault();connectChat($('chat-endpoint').value,$('chat-room').value.trim(),false);rdr()}else if(ev.target.id=='youtube-url'){ev.preventDefault();loadYouTube(ev.target.value);rdr()}else if(ev.target.id=='join-endpoint'||ev.target.id=='join-room'){ev.preventDefault();const button=$('ov').querySelector('[data-t="online-connect"]');if(button)button.click()}else if(['auth-username','auth-password','auth-display','auth-confirm-password','auth-recovery-code'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="account-submit"]');if(button)button.click()}else if(['clan-name','clan-tag'].includes(ev.target.id)){ev.preventDefault();const button=$('ov').querySelector('[data-t="clan-create"]');if(button)button.click()}});
 ba.onclick=()=>panel('admin');
 $('invite-players').addEventListener('click',copyRoomInvite);
