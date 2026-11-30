@@ -701,15 +701,21 @@ if(!authToken||!authUser)return;
 clearTimeout(profileSyncTimer);
 profileSyncTimer=setTimeout(()=>{accountRequest('/profile','PUT',{profile:accountProfile()}).then(result=>{authUser=result.user;authStatus='Signed in as '+authUser.username+'. Profile saved online.'}).catch(error=>{authStatus='Profile sync failed: '+error.message})},800)
 }
-async function restoreAccount(){
-if(!authToken)return;
+async function ensureAccountSession(){
+if(authToken&&authUser)return true;
+if(!authToken){authUser=null;return false}
 try{
-const result=await accountRequest('/me');
-authUser=result.user;applyAccountProfile(authUser);authStatus='Signed in as '+authUser.username+'.';saveProfile();sync();await refreshOnlineClans();await refreshOnlineFriends();if(so&&pv=='main')rdr()
+const result=await accountRequest('/me');authUser=result.user;applyAccountProfile(authUser);authStatus='Signed in as '+authUser.username+'.';saveProfile();sync();return true
 }catch(error){
 authStatus=error.message;
-if(error.status==401){authToken='';authUser=null;localStorage.removeItem('gungame-account-token-v1')}
+if(error.status==401){authToken='';authUser=null;try{localStorage.removeItem('gungame-account-token-v1')}catch(storageError){console.warn('Could not clear expired account session.',storageError)}}
+return false
 }
+}
+async function restoreAccount(){
+if(!authToken)return;
+const signedIn=await ensureAccountSession();
+if(signedIn){await refreshOnlineClans();await refreshOnlineFriends();if(so&&pv=='main')rdr()}
 }
 
 let googleClientIdCache='',googleSignInBusy=false;
@@ -790,6 +796,13 @@ updateChatView()
 if(so&&pv=='friends')rdr()
 }
 async function performClanRequest(path,body,method){
+clanStatus='Checking your account...';
+if(!await ensureAccountSession()){
+clanStatus=authToken?'Your saved sign-in could not be verified: '+authStatus:'Please sign in to your account before creating or joining a clan.';
+if(so&&pv=='clans')rdr();
+if(!authToken)panel('auth');
+return
+}
 clanStatus='Updating clan...';
 try{
 const result=await accountRequest(path,method||'POST',body||{});
@@ -825,7 +838,7 @@ multiplayer=false;networkReady=false;networkHost=false;networkId='';networkTeam=
 }
 function leaveGame(){gameActive=false;creatingGame=false;leaveOnlineMatch();disconnectChat();noclip=false;noclipOrigin=null;mode=0;edit=false;reset();sync();showPanel('main');toast('You left the game.')}
 const mainMenu=leaveGame;
-const shop=()=>panel('shop'),clans=()=>{panel('clans');refreshOnlineClans()},friends=()=>{panel('friends');refreshOnlineFriends()},mapBrowser=()=>panel('maps'),blockPalette=()=>panel('edit'),modePicker=()=>{if(!creatingGame){toast('Choose Start / Create Game first.');return}panel('modes')};
+const shop=()=>panel('shop'),clans=()=>{panel('clans');if(authToken&&!authUser){clanStatus='Restoring your saved account session...';ensureAccountSession().then(signedIn=>{if(signedIn)refreshOnlineClans();else{clanStatus=authToken?'Could not verify your saved sign-in: '+authStatus:'Please sign in to create or join a clan.';if(!authToken)authUser=null;if(so&&pv=='clans')rdr()}})}else refreshOnlineClans()},friends=()=>{panel('friends');refreshOnlineFriends()},mapBrowser=()=>panel('maps'),blockPalette=()=>panel('edit'),modePicker=()=>{if(!creatingGame){toast('Choose Start / Create Game first.');return}panel('modes')};
 const ed=()=>{if(mode)toast('Editing is only in Sandbox');else blockPalette()};
 function toggleEdit(){if(mode){toast('Editing is only in Sandbox');return}edit=!edit;sync();if(so&&pv=='edit')rdr()}
 const nmode=()=>setMode((mode+1)%6);
