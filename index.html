@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <title>Gungame Tribute</title>
 <style>
 :root{--bg:#f2f0ea;--fg:#1c1b19;--panel:#e0ddd3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -710,6 +711,33 @@ authStatus=error.message;
 if(error.status==401){authToken='';authUser=null;localStorage.removeItem('gungame-account-token-v1')}
 }
 }
+
+let googleClientIdCache='',googleSignInBusy=false;
+async function initGoogleSignIn(){
+const target=$('google-signin-button');if(!target)return;
+try{
+if(!googleClientIdCache){const config=await accountRequest('/config','GET',undefined,false);googleClientIdCache=config.googleClientId||''}
+if(!googleClientIdCache){target.textContent='Google sign-in needs to be enabled by the game owner.';return}
+if(!window.google||!google.accounts||!google.accounts.id){setTimeout(()=>{if($('google-signin-button'))initGoogleSignIn()},350);return}
+google.accounts.id.initialize({client_id:googleClientIdCache,callback:handleGoogleCredential,auto_select:false});
+target.replaceChildren();
+google.accounts.id.renderButton(target,{type:'standard',theme:'outline',size:'large',shape:'pill',text:'continue_with',width:280});
+}catch(error){if(target)target.textContent='Google sign-in is temporarily unavailable.'}
+}
+async function handleGoogleCredential(response){
+if(googleSignInBusy||!response||!response.credential)return;
+googleSignInBusy=true;authBusy=true;authStatus='Verifying your Google account...';if(so&&pv=='auth')rdr();
+try{
+const result=await accountRequest('/google-auth','POST',{credential:response.credential,profile:accountProfile()},false);
+authToken=result.token;let remembered=true;
+try{localStorage.setItem('gungame-account-token-v1',authToken)}catch(error){remembered=false}
+authUser=result.user;applyAccountProfile(authUser);
+authStatus='Signed in with Google as '+authUser.username+'.'+(remembered?' Your account will be remembered on this device.':' Browser storage is unavailable.');
+saveProfile();await refreshOnlineClans();await refreshOnlineFriends();sync();
+}catch(error){authStatus=error.message}
+finally{googleSignInBusy=false;authBusy=false;if(so&&pv=='auth')rdr()}
+}
+
 async function submitAccount(mode,username,password,displayName,endpoint,confirmation,recoveryCode){
 if(authBusy)return;
 username=String(username||'').trim().toLowerCase();password=String(password||'');displayName=String(displayName||'').trim();
@@ -1120,7 +1148,7 @@ h='<div class="notice-card"><b>Online account and profile sync</b><br>Account pa
 if(authUser){
 h+='<div class="notice-card"><b>Signed in as @'+htmlText(authUser.username)+'</b><br>Profile and progress are connected to the online account.</div><div class="segmented"><button type="button" data-t="account-recovery-code">Generate recovery code</button><button type="button" data-t="clans">Manage clans</button><button type="button" data-t="account-signout">Sign out</button></div>'
 }else{
-h+='<div class="segmented"><button type="button" data-t="auth-mode" data-mode="signin" aria-pressed="'+(authMode=='signin')+'">Sign in</button><button type="button" data-t="auth-mode" data-mode="signup" aria-pressed="'+(authMode=='signup')+'">Create account</button><button type="button" data-t="auth-mode" data-mode="recover" aria-pressed="'+(authMode=='recover')+'">Recover</button></div><div class="admin-custom-row"><label for="auth-username">Username<input id="auth-username" class="text-field" type="text" minlength="3" maxlength="24" autocomplete="username" required></label></div>';
+h+='<div class="notice-card"><b>Continue with Google</b><div id="google-signin-button" style="display:flex;justify-content:center;min-height:42px;margin-top:12px"><span class="small-muted">Loading Google sign-in…</span></div></div><div class="segmented"><button type="button" data-t="auth-mode" data-mode="signin" aria-pressed="'+(authMode=='signin')+'">Sign in</button><button type="button" data-t="auth-mode" data-mode="signup" aria-pressed="'+(authMode=='signup')+'">Create account</button><button type="button" data-t="auth-mode" data-mode="recover" aria-pressed="'+(authMode=='recover')+'">Recover</button></div><div class="admin-custom-row"><label for="auth-username">Username<input id="auth-username" class="text-field" type="text" minlength="3" maxlength="24" autocomplete="username" required></label></div>';
 if(authMode=='signup')h+='<div class="admin-custom-row"><label for="auth-display">Player display name<input id="auth-display" class="text-field" type="text" maxlength="16" value="'+htmlText(P.handle)+'" autocomplete="nickname"></label></div>';
 if(authMode=='recover')h+='<div class="admin-custom-row"><label for="auth-recovery-code">Recovery code<input id="auth-recovery-code" class="text-field" type="text" maxlength="32" autocomplete="one-time-code" required></label></div>';
 h+='<div class="admin-custom-row"><label for="auth-password">'+(authMode=='recover'?'New password':'Password')+'<input id="auth-password" class="text-field" type="password" minlength="10" maxlength="128" autocomplete="'+(authMode=='signin'?'current-password':'new-password')+'" required></label></div>';
@@ -1128,6 +1156,7 @@ if(authMode=='signup'||authMode=='recover')h+='<div class="admin-custom-row"><la
 h+='<button class="dialog-action" type="button" data-t="account-submit" '+(authBusy?'disabled':'')+'>'+(authBusy?'Please wait…':authMode=='signup'?'Create account':authMode=='recover'?'Reset password':'Sign in')+'</button>'
 }
 modal('Player Account','Sign in to sync your profile between devices.',h);
+if(!authUser)initGoogleSignIn();
 }
 else if(pv=='clans'){
 const myClan=authUser&&authUser.clan;
