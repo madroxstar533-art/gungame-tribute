@@ -9,6 +9,17 @@ if (serverCheck.status !== 0) {
   process.exit(serverCheck.status || 1);
 }
 
+const desktopMain = fs.readFileSync('desktop/main.cjs', 'utf8');
+const desktopPreload = fs.readFileSync('desktop/preload.cjs', 'utf8');
+new vm.Script(desktopMain, { filename: 'desktop/main.cjs' });
+new vm.Script(desktopPreload, { filename: 'desktop/preload.cjs' });
+for (const required of ['nodeIntegration: false', 'contextIsolation: true', 'sandbox: true', 'webSecurity: true']) {
+  if (!desktopMain.includes(required)) throw new Error('Electron security setting is missing: ' + required);
+}
+if (!desktopMain.includes('https://gungame-tribute.ethiodeploy.app')) {
+  throw new Error('The Windows app must default to the official HTTPS game website.');
+}
+
 const html = fs.readFileSync('index.html', 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
   .map((match) => match[1])
