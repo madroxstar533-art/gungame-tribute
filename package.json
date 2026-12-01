@@ -1,13 +1,15 @@
 {
   "name": "gungame-online",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Gungame Tribute: game page, accounts API and multiplayer WebSocket server",
-  "main": "server.js",
+  "description": "Gungame Tribute browser game, multiplayer server, and Windows desktop app",
+  "main": "desktop/main.cjs",
   "scripts": {
     "start": "node server.js",
     "check": "node scripts/check.js",
-    "test": "node --test"
+    "test": "node --test",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win nsis --x64"
   },
   "engines": {
     "node": ">=18"
@@ -15,5 +17,42 @@
   "dependencies": {
     "ws": "^8.18.3",
     "google-auth-library": "^10.3.0"
+  },
+  "devDependencies": {
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.gungametribute.desktop",
+    "productName": "Gungame Tribute",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Gungame-Tribute-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Gungame Tribute",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }
