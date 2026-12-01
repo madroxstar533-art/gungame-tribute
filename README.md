@@ -1,8 +1,30 @@
 # Gungame Tribute
 
-A browser-based 2D multiplayer shooter with a Node.js account and WebSocket server.
+A browser-based 2D multiplayer shooter with a Node.js account and WebSocket server, plus an Electron Windows desktop wrapper.
 
-## Run locally
+## Windows desktop app
+
+The Windows app opens the official hosted game in a secure desktop window. Players can use their existing game accounts and connect to the same worldwide multiplayer service as browser players.
+
+- Build locally on Windows: `npm install`, then `npm run dist:win`.
+- Installer output: `release/Gungame-Tribute-Setup-<version>.exe`.
+- The GitHub Actions workflow builds the installer on pushes to `main` and manual workflow runs. Download it from the run's **Artifacts** section.
+- Default online game: `https://gungame-tribute.ethiodeploy.app`.
+- Override the website at build/run time with `GUNGAME_WEB_URL` if you later move the hosted game.
+
+### Windows save location
+
+Electron stores the desktop app's persistent browser profile under:
+
+`%APPDATA%\Gungame Tribute`
+
+This includes browser local storage used by the game for local preferences, saved custom maps and the sign-in session. Do not delete this folder if you want to keep those local saves. Uninstalling the app should not be treated as a backup; players should keep a copy of this folder if they need to preserve local data.
+
+Account profiles, friends, clans, ranked ratings and other server-managed data remain on the online account server and can be accessed from other devices after signing in. The Windows local folder is not automatically synchronized to other computers.
+
+The desktop app requires an internet connection to play online. It is a desktop wrapper for the hosted game, not a fully offline copy of the game.
+
+## Run the server locally
 
 Requirements: Node.js 18 or newer.
 
@@ -30,16 +52,14 @@ Use HTTPS/WSS in production. Do not commit account data, secrets, or environment
 
 ## Quality checks
 
-GitHub Actions runs the JavaScript syntax checker and Node smoke tests on pushes and pull requests to `main`.
+GitHub Actions runs JavaScript syntax checks and Node smoke tests on pushes and pull requests. On pushes to `main` and manual runs, it also builds a Windows installer and uploads it as a workflow artifact.
 
-The smoke tests cover server startup, health checks, allowed/disallowed browser origins, sign-up, authenticated account requests, sign-in/sign-out, WebSocket account authentication, two-player ranked matchmaking, ranked forfeits, and account/session persistence across a server restart.
+Run checks locally with `npm run check` and `npm test`.
 
-Run the same checks locally with `npm run check` and `npm test`.
+## Release limitations
 
-## Release status
+The Windows installer is currently unsigned. Windows SmartScreen may show an unknown-publisher warning until a code-signing certificate is configured. A public commercial release also needs signed installers, crash/update strategy, load and security testing, and clear support/privacy information.
 
-The current project is a browser game and Node.js multiplayer service. It is suitable for continued web deployment after live testing, but this repository does **not** yet contain a packaged Windows, macOS, or Linux desktop build. A Steam release therefore still needs a desktop packaging/build pipeline, Steamworks app/depot setup, store materials, and platform testing.
+The current desktop wrapper depends on the hosted online game. If the website/server is down or the player has no internet, online gameplay is unavailable.
 
 Before publishing anywhere, verify that you own or have permission to distribute every game name, logo, sound, font, texture, and other asset. This project describes itself as a fan-made tribute; that does not by itself grant permission to use another game's trademarks or content.
-
-Automated checks do not replace browser/device playtesting, two-player network testing, load testing, or a security review of the live hosting configuration.
