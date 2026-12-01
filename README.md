@@ -22,7 +22,7 @@ This includes browser local storage used by the game for local preferences, save
 
 Account profiles, friends, clans, ranked ratings and other server-managed data remain on the online account server and can be accessed from other devices after signing in. The Windows local folder is not automatically synchronized to other computers.
 
-The desktop app requires an internet connection to play online. It is a desktop wrapper for the hosted game, not a fully offline copy of the game.
+The desktop app currently uses the existing username/password account flow. Google sign-in inside the desktop app needs a separate native OAuth callback configuration and should be tested before promising it to players. The desktop app requires an internet connection to play online. It is a desktop wrapper for the hosted game, not a fully offline copy of the game.
 
 ## Run the server locally
 
